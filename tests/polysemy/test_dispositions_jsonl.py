@@ -1,6 +1,10 @@
 """DispositionRecord canonical schema + append-only JSONL + read_dispositions tests (D-3, B3/B4/B6/B7)."""
+import fcntl
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier, Event
+from typing import TextIO
 
 import pytest
 
@@ -105,3 +109,97 @@ def test_read_dispositions_yields_records(tmp_path: Path) -> None:
     assert all(isinstance(r, DispositionRecord) for r in records)
     # Round-trip detector_verdict preservation (no lossy float coercion)
     assert records[0].detector_verdict["evidence_score"] == 0.81
+
+
+@pytest.mark.parametrize(
+    "ending", [b"", b"\xc3", b"\n\n"], ids=["partial-json", "partial-utf8", "trailing-blank"]
+)
+def test_append_refuses_torn_tail(tmp_path: Path, ending: bytes) -> None:
+    log = tmp_path / "dispositions.jsonl"
+    complete = _sample_record().model_dump_json().encode("utf-8")
+    torn = b'{"reviewer_did":"synthetic-reviewer","rationale":"synthetic-record' + ending
+    original = complete + b"\n\n" + torn
+    log.write_bytes(original)
+
+    with pytest.raises(ValueError, match=r"\bline 3\b") as error:
+        append_disposition(_sample_record("modify"), log)
+
+    assert "synthetic-reviewer" not in str(error.value)
+    assert "synthetic-record" not in str(error.value)
+    assert log.read_bytes() == original
+
+
+def test_append_after_complete_record_without_newline(tmp_path: Path) -> None:
+    log = tmp_path / "dispositions.jsonl"
+    original, new = _sample_record(), _sample_record("modify")
+    original_bytes = original.model_dump_json().encode("utf-8")
+    log.write_bytes(original_bytes)
+
+    append_disposition(new, log)
+
+    assert log.read_bytes().startswith(original_bytes + b"\n")
+    assert list(read_dispositions(log)) == [original, new]
+
+
+def test_concurrent_writers_append_distinct_records(tmp_path: Path) -> None:
+    log = tmp_path / "dispositions.jsonl"
+    original = _sample_record()
+    log.write_text(original.model_dump_json(), encoding="utf-8")
+    writer_count = 8
+    ready = Barrier(writer_count, timeout=5)
+
+    def append(index: int) -> None:
+        record = _sample_record("modify").model_copy(update={"cluster_id": f"c-{index}"})
+        ready.wait()
+        append_disposition(record, log)
+
+    with ThreadPoolExecutor(max_workers=writer_count) as executor:
+        list(executor.map(append, range(writer_count)))
+
+    first, *added = read_dispositions(log)
+    assert first == original
+    assert len(added) == writer_count
+    assert {record.cluster_id for record in added} == {f"c-{i}" for i in range(writer_count)}
+    assert len(log.read_bytes().splitlines()) == writer_count + 1
+
+
+def test_waiting_writer_validates_tail_after_acquiring_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "dispositions.jsonl"
+    original = _sample_record().model_dump_json() + "\n"
+    log.write_text(original, encoding="utf-8")
+    torn = '{"rationale":"interrupted'
+    waiting = Event()
+    flock = fcntl.flock
+
+    def signal_attempt(file: TextIO, operation: int) -> None:
+        waiting.set()
+        flock(file, operation)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with log.open("a", encoding="utf-8") as predecessor:
+            flock(predecessor, fcntl.LOCK_EX)
+            monkeypatch.setattr(fcntl, "flock", signal_attempt)
+            pending = executor.submit(append_disposition, _sample_record("modify"), log)
+            assert waiting.wait(timeout=5)
+            predecessor.write(torn)
+
+        with pytest.raises(ValueError, match=r"\bline 2\b"):
+            pending.result(timeout=5)
+
+    assert log.read_text(encoding="utf-8") == original + torn
+
+
+def test_append_preserves_clean_legacy_log(tmp_path: Path) -> None:
+    log = tmp_path / "dispositions.jsonl"
+    legacy = _sample_record("reject").model_dump(exclude={"labeler"})
+    legacy["rationale"] = ""
+    original = (json.dumps(legacy) + "\r\n\r\n").encode("utf-8")
+    log.write_bytes(original)
+
+    new = _sample_record("modify")
+    append_disposition(new, log)
+
+    assert log.read_bytes().startswith(original)
+    assert list(read_dispositions(log)) == [DispositionRecord.model_validate(legacy), new]
