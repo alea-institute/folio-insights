@@ -1,0 +1,8 @@
+{
+  "total_units": 2,
+  "total_units": 1,
+  "summary": {"documents_processed": 1},
+  "units": [
+    {"anchor_verified": true, "folio_tags": [], "source_file": "synthetic.txt"}
+  ]
+}
