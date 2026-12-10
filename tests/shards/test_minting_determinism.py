@@ -1,4 +1,4 @@
-"""Minting determinism — hypothesis 1000-example property test + directed vectors.
+"""Minting determinism — Hypothesis properties and directed vectors.
 
 Covers CONTEXT D-02 (provenance-hash recipe: NFC + LF + trim + RFC 3986), the
 Phase 04 D-01 hex32 width amendment, and the D-08 internal-CRLF fold.
@@ -16,7 +16,11 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from folio_insights.shards import mint_shard_iri
+from folio_insights.shards import (
+    atomic_proposition_key,
+    mint_atomic_shard_iri,
+    mint_shard_iri,
+)
 
 pytestmark = pytest.mark.shards
 
@@ -142,8 +146,6 @@ def test_different_span_produces_different_iri() -> None:
 
 
 def test_atomic_identity_distinguishes_same_span_statements_and_occurrences() -> None:
-    from folio_insights.shards import atomic_proposition_key, mint_atomic_shard_iri
-
     def mint(text="First rule", start=10, digest="a" * 64):
         key = atomic_proposition_key(text, start, start + 30, digest)
         return mint_atomic_shard_iri("HTTPS://Example.COM/doc/", "verbatim span", key)
@@ -156,11 +158,87 @@ def test_atomic_identity_distinguishes_same_span_statements_and_occurrences() ->
 
 
 def test_atomic_nfc_text_and_normalized_uri_but_exact_verbatim_span() -> None:
-    from folio_insights.shards import atomic_proposition_key, mint_atomic_shard_iri
-
     key = atomic_proposition_key("café", 0, 8, "a" * 64)
     assert key == atomic_proposition_key("cafe\u0301", 0, 8, "a" * 64)
     assert mint_atomic_shard_iri("HTTPS://Example.COM/doc/", "span", key) == mint_atomic_shard_iri(
         "https://example.com/doc", "span", key)
     assert mint_atomic_shard_iri("urn:x", " span", key) != mint_atomic_shard_iri("urn:x", "span", key)
     assert mint_atomic_shard_iri("urn:x", "a\r\nb", key) != mint_atomic_shard_iri("urn:x", "a\nb", key)
+
+
+# Each character has a distinct NFD form.
+_DECOMPOSABLE_CHARACTERS = st.sampled_from(["é", "Å", "ñ", "ά", "각"])
+_SNAPSHOT_DIGESTS = st.binary(min_size=32, max_size=32).map(bytes.hex)
+
+
+@settings(max_examples=1000, deadline=None)
+@given(
+    character=_DECOMPOSABLE_CHARACTERS,
+    span=st.text(min_size=1, max_size=200),
+    start=st.integers(min_value=0, max_value=1_000_000),
+    snapshot_digest=_SNAPSHOT_DIGESTS,
+)
+def test_atomic_identity_normalizes_text_and_uri(
+    character: str, span: str, start: int, snapshot_digest: str,
+) -> None:
+    text = f"{character}: {span}"
+    end = start + len(span)
+    key = atomic_proposition_key(text, start, end, snapshot_digest)
+    assert key == atomic_proposition_key(
+        unicodedata.normalize("NFD", text), start, end, snapshot_digest,
+    )
+
+    uri = f"https://{character}.example/doc-{character}?q={character}#{character}"
+    iri, digest = mint_atomic_shard_iri(uri, span, key)
+    uri_variants = (
+        f"HTTPS://{character}.EXAMPLE/doc-{character}/?q={character}#{character}",
+        unicodedata.normalize("NFD", uri),
+    )
+    for equivalent_uri in uri_variants:
+        assert mint_atomic_shard_iri(equivalent_uri, span, key) == (iri, digest)
+
+    assert len(digest) == 64
+    assert all(character in "0123456789abcdef" for character in digest)
+    assert iri == f"urn:folio:shard/{digest[:32]}"
+
+
+@settings(max_examples=1000, deadline=None)
+@given(
+    character=_DECOMPOSABLE_CHARACTERS,
+    span_tail=st.text(max_size=200),
+    start=st.integers(min_value=0, max_value=1_000_000),
+    snapshot_digest=_SNAPSHOT_DIGESTS,
+)
+def test_atomic_identity_preserves_verbatim_span_and_offsets(
+    character: str, span_tail: str, start: int, snapshot_digest: str,
+) -> None:
+    uri = "https://example.test/doc"
+    text = "Atomic proposition"
+    span = f"{character}\n{span_tail}"
+    end = start + len(span)
+    key = atomic_proposition_key(text, start, end, snapshot_digest)
+    iri, digest = mint_atomic_shard_iri(uri, span, key)
+
+    span_variants = (
+        f" {span}",
+        f"{span} ",
+        f"{character}\r\n{span_tail}",
+        f"{unicodedata.normalize('NFD', character)}\n{span_tail}",
+    )
+    for changed_span in span_variants:
+        changed_iri, changed_digest = mint_atomic_shard_iri(uri, changed_span, key)
+        assert changed_digest != digest
+        assert changed_iri != iri
+
+    changed_digit = "1" if snapshot_digest[0] == "0" else "0"
+    changed_snapshot = changed_digit + snapshot_digest[1:]
+    for changed_start, changed_end, snapshot in (
+        (start + 1, end, snapshot_digest),
+        (start, end + 1, snapshot_digest),
+        (start, end, changed_snapshot),
+    ):
+        changed_key = atomic_proposition_key(text, changed_start, changed_end, snapshot)
+        assert changed_key != key
+        changed_iri, changed_digest = mint_atomic_shard_iri(uri, span, changed_key)
+        assert changed_digest != digest
+        assert changed_iri != iri
