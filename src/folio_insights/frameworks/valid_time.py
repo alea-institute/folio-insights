@@ -7,9 +7,8 @@ years — and every window records the evidence it rests on. Inference from
 free text is deferred (plan scope).
 
 * **statute / regulation / rules** — the version in force at ``version_date``
-  (or the latest version when none is given): ``[effective or the latest
-  amendment on or before version_date, the next amendment)``; a repeal date
-  closes the last window.
+  (or the latest supported version when none is given). Amendments before
+  repeal mark version boundaries. A repeal date closes the final window.
 * **case** — ``[decision_date, overruled_date)``.
 * **restatement / treatise** — ``[1 January of publication_year, superseded_date)``.
 
@@ -61,10 +60,14 @@ def _utc(d: date) -> datetime:
 
 def statute_windows(meta: SourceTimeMetadata) -> list[ValidTimeWindow]:
     """Every consecutive version window of an enacted text, oldest first."""
-    if meta.effective_date is None:
+    effective = meta.effective_date
+    repeal = meta.repeal_date
+    if effective is None or (repeal is not None and repeal <= effective):
         return []
-    starts = [("effective_date", meta.effective_date)] + [
-        ("amendment_date", d) for d in sorted(set(meta.amendment_dates)) if d > meta.effective_date
+    starts = [("effective_date", effective)] + [
+        ("amendment_date", amendment)
+        for amendment in sorted(set(meta.amendment_dates))
+        if amendment > effective and (repeal is None or amendment < repeal)
     ]
     out: list[ValidTimeWindow] = []
     for i, (label, start) in enumerate(starts):
@@ -73,9 +76,9 @@ def statute_windows(meta: SourceTimeMetadata) -> list[ValidTimeWindow]:
             nxt = starts[i + 1][1]
             end: date | None = nxt
             evidence.append(f"next amendment_date={nxt.isoformat()}")
-        elif meta.repeal_date is not None:
-            end = meta.repeal_date
-            evidence.append(f"repeal_date={meta.repeal_date.isoformat()}")
+        elif repeal is not None:
+            end = repeal
+            evidence.append(f"repeal_date={repeal.isoformat()}")
         else:
             end = None
         out.append(ValidTimeWindow(start=_utc(start), end=None if end is None else _utc(end),
@@ -102,7 +105,7 @@ def infer_valid_time(meta: SourceTimeMetadata) -> ValidTimeWindow | None:
                     update={"evidence": (*window.evidence,
                                          f"version_date={meta.version_date.isoformat()}")}
                 )
-        return None  # the version date precedes the effective date
+        return None
     if meta.kind == "case" and meta.decision_date is not None:
         evidence = [f"decision_date={meta.decision_date.isoformat()}"]
         end = None
