@@ -410,17 +410,26 @@ _LABELED_SET_PATH = pathlib.Path("tests/polysemy/fixtures/labeled_set.json")
     show_default=True,
     help="Labeled-set JSON (format folio-insights/polysemy-labeled-set/v1).",
 )
-def gate_cmd(labeled_set: pathlib.Path) -> None:
+@click.option("--json", "as_json", is_flag=True, help="Print the gate and rule breakdown as JSON.")
+def gate_cmd(labeled_set: pathlib.Path, as_json: bool) -> None:
     """Run the detector over a labeled set and report the PRINCIPLE-06 FP gate.
 
     Read-only: it records no disposition and applies nothing. Rule 4 (known
     homonyms) runs against a pessimistic fake that always answers polysemy, so
     no provider is called and the bound does not depend on a live model. The
     status is ``pass`` only with a human certification of this exact set.
+
+    JSON output groups each case once by gold label and the sorted set of
+    matched rule labels. Multiple labels share one row, and an empty rule
+    array denotes no match.
     """
     from folio_insights.polysemy.labeled_set import evaluate_labeled_set, load_labeled_set
 
     evaluation = evaluate_labeled_set(load_labeled_set(labeled_set))
+    if as_json:
+        click.echo(json.dumps(evaluation.as_dict(), indent=2, sort_keys=True))
+        return
+
     report = evaluation.report
     table = Table(title=f"Polysemy FP gate ({labeled_set.name})")
     table.add_column("Figure")
