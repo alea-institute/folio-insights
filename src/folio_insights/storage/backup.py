@@ -53,6 +53,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -177,20 +178,16 @@ def _journal_summary(path: Path) -> dict[str, dict[str, Any]]:
 _PROPOSAL_SUMMARY_KEYS = ("proposal_head", "proposal_head_payload_sha256", "proposal_rows")
 
 
-def _summary_matches(actual: dict[str, dict[str, Any]], recorded: dict[str, Any]) -> bool:
+def _summary_matches(
+    actual: dict[str, dict[str, Any]], recorded: dict[str, dict[str, Any]]
+) -> bool:
     """Compare a restored journal's summary with the manifest's.
 
     A manifest written before the proposal ledger existed has no proposal
     fields; it matches only if the restored file holds no ledger rows (so no
     unverified ledger row is ever restored).
     """
-    if not isinstance(recorded, dict):
-        return False
-    legacy = all(
-        isinstance(v, dict) and not any(k in v for k in _PROPOSAL_SUMMARY_KEYS)
-        for v in recorded.values()
-    )
-    if not legacy:
+    if any("proposal_head" in entry for entry in recorded.values()):
         return actual == recorded
     if any(v["proposal_rows"] for v in actual.values()):
         return False
@@ -250,9 +247,6 @@ def _copy_verified_tree(src: Path, dst: Path, expected: dict[str, str]) -> None:
     to match ``expected`` exactly: same file set, same sha256 per file."""
     if src.is_symlink() or not src.is_dir():
         raise SnapshotError(f"snapshot projection {src} is not a plain directory")
-    for rel in expected:
-        if Path(rel).is_absolute() or ".." in Path(rel).parts:
-            raise SnapshotError(f"snapshot manifest projection path {rel!r} is not contained")
     _tree_digests(src)  # refuses symlinks / special files before copying
     shutil.copytree(src, dst, symlinks=True)
     actual = _tree_digests(dst)
@@ -373,14 +367,88 @@ async def _corpora(journal: Path) -> list[str]:
     return sorted({str(r[0]) for r in rows})
 
 
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _validate_head_summary(
+    entry: dict[str, Any], field: str, head_key: str, digest_key: str, rows_key: str
+) -> None:
+    head = entry.get(head_key)
+    if type(head) is not int or head < -1:
+        raise SnapshotError(f"{field}.{head_key} must be an integer of at least -1")
+
+    digest = entry.get(digest_key)
+    if head == -1:
+        if digest_key not in entry or digest is not None:
+            raise SnapshotError(f"{field}.{digest_key} must be null for an empty head")
+    elif not _is_sha256(digest):
+        raise SnapshotError(f"{field}.{digest_key} must be a lowercase SHA-256 digest")
+
+    rows = entry.get(rows_key)
+    if type(rows) is not int or rows != head + 1:
+        raise SnapshotError(f"{field}.{rows_key} must be an integer equal to {head_key} + 1")
+
+
+def _validate_corpus_summaries(corpora: Any, field: str) -> None:
+    if not isinstance(corpora, dict):
+        raise SnapshotError(f"{field} must be an object")
+    has_proposals = any(
+        isinstance(entry, dict) and any(key in entry for key in _PROPOSAL_SUMMARY_KEYS)
+        for entry in corpora.values()
+    )
+    for corpus, entry in corpora.items():
+        summary = f"{field}[{corpus!r}]"
+        if not isinstance(entry, dict):
+            raise SnapshotError(f"{summary} must be an object")
+        _validate_head_summary(entry, summary, "journal_head", "head_payload_sha256", "rows")
+        governance = entry.get("governance_rows")
+        if type(governance) is not int or not 0 <= governance <= entry["rows"]:
+            raise SnapshotError(f"{summary}.governance_rows must be an integer between 0 and rows")
+        if has_proposals:
+            _validate_head_summary(entry, summary, *_PROPOSAL_SUMMARY_KEYS)
+
+
+def _validate_projection(projection: Any, field: str) -> None:
+    if not isinstance(projection, dict):
+        raise SnapshotError(f"{field} must be an object")
+    if not isinstance(projection.get("included"), bool):
+        raise SnapshotError(f"{field}.included must be a boolean")
+    if "files" not in projection:
+        return  # Early v1 manifests can still rebuild their projection from the journal.
+    if not projection["included"]:
+        raise SnapshotError(f"{field}.files requires {field}.included to be true")
+    files = projection["files"]
+    if not isinstance(files, dict) or not files:
+        raise SnapshotError(f"{field}.files must be a non-empty object of file digests")
+    for name, digest in files.items():
+        rel = Path(name)
+        if not rel.parts or rel.is_absolute() or ".." in rel.parts or "\0" in name:
+            raise SnapshotError(f"{field}.files path {name!r} must be a contained relative path")
+        if name != rel.as_posix():
+            raise SnapshotError(f"{field}.files path {name!r} must be in relative POSIX form")
+        if not _is_sha256(digest):
+            raise SnapshotError(f"{field}.files[{name!r}] must be a lowercase SHA-256 digest")
+
+
 def read_snapshot_manifest(snapshot: str | os.PathLike[str]) -> dict[str, Any]:
+    """Read the manifest and validate the fields that restore consumes."""
     path = Path(snapshot) / SNAPSHOT_MANIFEST
     try:
         manifest = json.loads(path.read_text())
     except (OSError, ValueError) as exc:
         raise SnapshotError(f"unreadable snapshot manifest {path}: {exc}") from exc
+    field = f"snapshot manifest {path}"
+    if not isinstance(manifest, dict):
+        raise SnapshotError(f"{field} must be a JSON object")
     if manifest.get("format") != SNAPSHOT_FORMAT:
-        raise SnapshotError(f"{path} is not a {SNAPSHOT_FORMAT} manifest")
+        raise SnapshotError(f"{field} format must be {SNAPSHOT_FORMAT!r}")
+    if type(manifest.get("journal_schema_version")) is not int:
+        raise SnapshotError(f"{field} journal_schema_version must be an integer")
+    if not _is_sha256(manifest.get("journal_sha256")):
+        raise SnapshotError(f"{field} journal_sha256 must be a lowercase SHA-256 digest")
+    _validate_corpus_summaries(manifest.get("corpora"), f"{field} corpora")
+    _validate_projection(manifest.get("projection"), f"{field} projection")
     return manifest
 
 
@@ -406,10 +474,19 @@ async def restore_storage(
     if inside_served_output(dest) is not None:
         raise RestoreRefused("restore destination must not be inside the served output directory")
     manifest = read_snapshot_manifest(snap)
-    if manifest.get("journal_schema_version") != JOURNAL_SCHEMA_VERSION:
+    if manifest["journal_schema_version"] != JOURNAL_SCHEMA_VERSION:
         raise SnapshotError(
-            f"snapshot journal schema {manifest.get('journal_schema_version')!r} does not "
+            f"snapshot journal schema {manifest['journal_schema_version']!r} does not "
             f"match this code ({JOURNAL_SCHEMA_VERSION}); restore with the matching code"
+        )
+    projection = manifest["projection"]
+    use_projection = (
+        not rebuild_projection and projection["included"] and (snap / PROJECTION_DIRNAME).exists()
+    )
+    if use_projection and "files" not in projection:
+        raise SnapshotError(
+            "snapshot manifest lists no projection file digests; restore with "
+            "rebuild_projection=True"
         )
 
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -425,20 +502,10 @@ async def restore_storage(
         if not _summary_matches(summary, manifest["corpora"]):
             raise SnapshotError("snapshot journal heads do not match its manifest")
 
-        has_projection = bool(manifest["projection"].get("included")) and (
-            snap / PROJECTION_DIRNAME
-        ).exists()
-        use_projection = has_projection and not rebuild_projection
         if use_projection:
-            expected = manifest["projection"].get("files")
-            if not isinstance(expected, dict) or not expected:
-                raise SnapshotError(
-                    "snapshot manifest lists no projection file digests; restore with "
-                    "rebuild_projection=True"
-                )
             await asyncio.to_thread(
                 _copy_verified_tree, snap / PROJECTION_DIRNAME, tmp / PROJECTION_DIRNAME,
-                expected,
+                projection["files"],
             )
 
         # Open every corpus: replays journal rows past each watermark and
