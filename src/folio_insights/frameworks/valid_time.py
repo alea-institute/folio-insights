@@ -13,7 +13,8 @@ free text is deferred (plan scope).
 * **restatement / treatise** — ``[1 January of publication_year, superseded_date)``.
 
 All instants are tz-aware UTC midnights. Windows are half-open ``[start, end)``,
-matching ``temporal.query_as_of``.
+matching ``temporal.query_as_of``. A closing date on or before the start leaves
+no window.
 """
 from __future__ import annotations
 
@@ -110,17 +111,22 @@ def infer_valid_time(meta: SourceTimeMetadata) -> ValidTimeWindow | None:
         evidence = [f"decision_date={meta.decision_date.isoformat()}"]
         end = None
         if meta.overruled_date is not None:
+            if meta.overruled_date <= meta.decision_date:
+                return None
             end = _utc(meta.overruled_date)
             evidence.append(f"overruled_date={meta.overruled_date.isoformat()}")
         return ValidTimeWindow(start=_utc(meta.decision_date), end=end, evidence=tuple(evidence))
     if meta.kind in ("restatement", "treatise") and meta.publication_year is not None:
+        publication_start = date(meta.publication_year, 1, 1)
         evidence = [f"publication_year={meta.publication_year}"]
         end = None
         if meta.superseded_date is not None:
+            if meta.superseded_date <= publication_start:
+                return None
             end = _utc(meta.superseded_date)
             evidence.append(f"superseded_date={meta.superseded_date.isoformat()}")
         return ValidTimeWindow(
-            start=datetime(meta.publication_year, 1, 1, tzinfo=UTC), end=end, evidence=tuple(evidence)
+            start=_utc(publication_start), end=end, evidence=tuple(evidence)
         )
     if meta.effective_date is not None:
         return ValidTimeWindow(

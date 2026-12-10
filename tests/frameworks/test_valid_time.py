@@ -1,10 +1,11 @@
-"""Pure date-window tests for enacted texts."""
+"""Pure date-window tests for supplied source metadata."""
 
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from folio_insights.frameworks.valid_time import (
+    SourceKind,
     SourceTimeMetadata,
     ValidTimeWindow,
     infer_valid_time,
@@ -130,3 +131,65 @@ def test_unrepealed_statute_keeps_its_latest_version_open() -> None:
         start=datetime(2001, 1, 1, tzinfo=UTC),
         evidence=("amendment_date=2001-01-01", "no version_date: latest version"),
     )
+
+
+@pytest.mark.parametrize(
+    "overruled_date",
+    [date(1999, 12, 31), date(2000, 1, 1)],
+    ids=["before-decision", "on-decision"],
+)
+def test_overruling_at_or_before_decision_leaves_no_window(overruled_date: date) -> None:
+    meta = SourceTimeMetadata(
+        kind="case", decision_date=date(2000, 1, 1), overruled_date=overruled_date,
+    )
+
+    assert infer_valid_time(meta) is None
+
+
+@pytest.mark.parametrize("kind", ["restatement", "treatise"])
+@pytest.mark.parametrize(
+    "superseded_date",
+    [date(1999, 12, 31), date(2000, 1, 1)],
+    ids=["before-publication-year", "on-publication-year-start"],
+)
+def test_supersession_at_or_before_publication_start_leaves_no_window(
+    kind: SourceKind, superseded_date: date,
+) -> None:
+    meta = SourceTimeMetadata(
+        kind=kind, publication_year=2000, superseded_date=superseded_date,
+    )
+
+    assert infer_valid_time(meta) is None
+
+
+@pytest.mark.parametrize("kind", ["case", "restatement", "treatise"])
+@pytest.mark.parametrize("closed", [True, False], ids=["closed", "open-ended"])
+def test_historical_window_preserves_evidence_and_boundaries(
+    kind: SourceKind, closed: bool,
+) -> None:
+    start = datetime(2000, 1, 1, tzinfo=UTC)
+    later = datetime(2000, 2, 1, tzinfo=UTC)
+    end_date = later.date() if closed else None
+    if kind == "case":
+        meta = SourceTimeMetadata(
+            kind=kind, decision_date=start.date(), overruled_date=end_date,
+        )
+        evidence = ("decision_date=2000-01-01",)
+        end_evidence = "overruled_date=2000-02-01"
+    else:
+        meta = SourceTimeMetadata(kind=kind, publication_year=2000, superseded_date=end_date)
+        evidence = ("publication_year=2000",)
+        end_evidence = "superseded_date=2000-02-01"
+
+    window = infer_valid_time(meta)
+
+    assert window is not None
+    assert window == ValidTimeWindow(
+        start=start,
+        end=later if closed else None,
+        evidence=(*evidence, end_evidence) if closed else evidence,
+    )
+    assert not window.contains(start - timedelta(microseconds=1))
+    assert window.contains(start)
+    assert window.contains(later - timedelta(microseconds=1))
+    assert window.contains(later) is (not closed)
