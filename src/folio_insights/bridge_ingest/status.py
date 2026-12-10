@@ -27,6 +27,7 @@ Sources, per field of ``StatusResult``:
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import OrderedDict
 from pathlib import Path
@@ -129,9 +130,16 @@ def _edge_query(iris: list[str], abox: str, gov: str) -> str:
     )
 
 
+_RecordEdges = dict[str, set[tuple[str, str]]]
+_RecordIndex = tuple[_RecordEdges, _RecordEdges]
+
 # (root, corpus) -> (journal head, forward, inverse); a few corpora at most.
-_RECORD_INDEX: OrderedDict[tuple[str, str], tuple[int, dict, dict]] = OrderedDict()
+_RECORD_INDEX: OrderedDict[tuple[str, str], tuple[int, _RecordEdges, _RecordEdges]] = OrderedDict()
 _RECORD_INDEX_MAX = 8
+# Requests can only await a scan on the event loop that started it.
+_RECORD_INDEX_SCANS: dict[
+    tuple[asyncio.AbstractEventLoop, tuple[str, str], int], asyncio.Task[_RecordIndex]
+] = {}
 
 
 def _cache_put(cache: OrderedDict, key: Any, value: Any) -> None:
@@ -141,15 +149,48 @@ def _cache_put(cache: OrderedDict, key: Any, value: Any) -> None:
         cache.popitem(last=False)
 
 
-async def _record_index(ctx: Any) -> tuple[dict[str, set[tuple[str, str]]], dict[str, set[tuple[str, str]]]]:
+async def _record_index(ctx: Any) -> _RecordIndex:
     """``(forward, inverse)``: iri -> {(other iri, relation)} from shard records."""
     key = (str(Path(ctx.root).resolve()), ctx.corpus)
     head = await ctx.journal_head()
     cached = _RECORD_INDEX.get(key)
     if cached is not None and cached[0] == head:
         return cached[1], cached[2]
-    forward: dict[str, set[tuple[str, str]]] = {}
-    inverse: dict[str, set[tuple[str, str]]] = {}
+
+    scan_key = (asyncio.get_running_loop(), key, head)
+    scan = _RECORD_INDEX_SCANS.get(scan_key)
+    if scan is not None:
+        return await asyncio.shield(scan)
+
+    def finish_scan(task: asyncio.Task[_RecordIndex]) -> None:
+        del _RECORD_INDEX_SCANS[scan_key]
+        if task.cancelled() or task.exception() is not None:
+            return
+        current = _RECORD_INDEX.get(key)
+        # A newer scan may have filled the cache while this one was running.
+        # An entry present at the start can still be replaced after a rollback.
+        if current is None or current is cached or current[0] <= head:
+            forward, inverse = task.result()
+            _cache_put(_RECORD_INDEX, key, (head, forward, inverse))
+
+    scan = asyncio.create_task(_scan_record_index(ctx))
+    _RECORD_INDEX_SCANS[scan_key] = scan
+    scan.add_done_callback(finish_scan)
+    try:
+        return await asyncio.shield(scan)
+    except asyncio.CancelledError:
+        # The initiating caller owns ctx and may close it as soon as we return.
+        while not scan.done():
+            try:
+                await asyncio.wait((scan,))
+            except asyncio.CancelledError:
+                continue
+        raise
+
+
+async def _scan_record_index(ctx: Any) -> _RecordIndex:
+    forward: _RecordEdges = {}
+    inverse: _RecordEdges = {}
     async for shard in ctx.shards.iter_shards():
         iri = shard.shard_iri
         for target in shard.elaborates:
@@ -170,7 +211,6 @@ async def _record_index(ctx: Any) -> tuple[dict[str, set[tuple[str, str]]], dict
             objections.append(sed_contra)
         for objection in objections:
             inverse.setdefault(objection.cites, set()).add((iri, "objection"))
-    _cache_put(_RECORD_INDEX, key, (head, forward, inverse))
     return forward, inverse
 
 
