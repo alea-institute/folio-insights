@@ -68,9 +68,16 @@ class PolysemyCandidate:
 
 @dataclass
 class CandidateSet:
+    """Candidates and input diagnostics for the selected cluster axes.
+
+    ``missing_members`` lists unique cluster member IRIs absent from the shard
+    input, in lexical order. ``unregistered_frameworks`` groups present shard
+    IRIs by framework ID when the registry has no entry for that framework.
+    """
+
     candidates: list[PolysemyCandidate]
-    # framework_id -> shard IRIs whose framework the registry does not know.
     unregistered_frameworks: dict[str, list[str]] = field(default_factory=dict)
+    missing_members: list[str] = field(default_factory=list)
 
 
 def _fixture(shard: ShardEnvelope, term: str) -> ShardFixture:
@@ -95,6 +102,7 @@ def polysemy_candidates(
 ) -> CandidateSet:
     """Concepts that span registered frameworks inside the P1 clusters on ``axes``.
 
+    Missing members are reported alongside candidates supported by present shards.
     ``concept_label`` maps a concept IRI to its label (None: unknown); the
     term key falls back to the IRI's local name (``concept_term``).
     """
@@ -105,6 +113,7 @@ def polysemy_candidates(
 
     by_iri = {s.shard_iri: s for s in shards}
     unregistered: dict[str, set[str]] = defaultdict(set)
+    missing_members: set[str] = set()
     # concept -> framework_id -> shard IRIs; concept -> cluster IDs
     grouped: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     sources: dict[str, set[str]] = defaultdict(set)
@@ -114,6 +123,7 @@ def polysemy_candidates(
         for iri in cluster.members:
             shard = by_iri.get(iri)
             if shard is None:
+                missing_members.add(iri)
                 continue
             if shard.framework_id not in registry:
                 unregistered[shard.framework_id].add(iri)
@@ -139,6 +149,7 @@ def polysemy_candidates(
     return CandidateSet(
         candidates=candidates,
         unregistered_frameworks={k: sorted(v) for k, v in sorted(unregistered.items())},
+        missing_members=sorted(missing_members),
     )
 
 
