@@ -32,10 +32,10 @@ class PrototypeCluster:
       cluster_id:   fi:PrototypeCluster_<hex8>   (sha256[:8] of term|sorted_frameworks)
       term:         the term-of-art under consideration (e.g., "consideration")
       shards_by_framework: {framework_label: [ShardFixture, ...]}
-      centroids:    {framework_label: L2-normalized 384-D mean-pool embedding}
+      centroids:    {framework_label: 384-D mean-pool embedding, unit length or zero}
       cross_framework_cosine_distance: {(fw_a, fw_b): distance}  symmetric,
-          both directions stored for cheap lookup (1 - dot since centroids
-          are L2-normalized).
+          both directions stored for cheap lookup. Pairs involving a zero
+          centroid have distance 1.
     """
 
     cluster_id: str  # fi:PrototypeCluster_<hex8>
@@ -64,8 +64,8 @@ def compute_cluster_centroids(
     """Compute per-framework centroid of axiom_summary embeddings.
 
     Uses the services.boundary.semantic._get_model lazy singleton — inherits
-    Phase 0.1 CPU-only sentence-transformers model load. Embeddings are
-    L2-normalized so cosine distance reduces to 1 - dot_product.
+    Phase 0.1 CPU-only sentence-transformers model load. Embeddings and
+    nonzero means are L2-normalized. An exactly zero mean stays zero.
 
     Empty frameworks (shard list []) are silently skipped — centroid dict
     will not contain a key for them. Callers should sanity-check keys before
@@ -88,7 +88,12 @@ def compute_cluster_centroids(
             convert_to_numpy=True,
             normalize_embeddings=True,
         )
-        centroids[framework] = embeddings.mean(axis=0)
+        centroid = embeddings.mean(axis=0)
+        # Compute the norm in float64 so near-cancellation in float32 stays nonzero.
+        norm = np.linalg.norm(centroid.astype(np.float64, copy=False))
+        if norm > 0.0:
+            centroid /= norm
+        centroids[framework] = centroid
     return centroids
 
 
@@ -104,10 +109,10 @@ def _pairwise_cosine_distances(
     out: dict[tuple[str, str], float] = {}
     for i, a in enumerate(frameworks):
         for b in frameworks[i + 1:]:
-            # centroids L2-normalized → cosine similarity == dot;
-            # cosine distance = 1 - sim in [0, 2].
+            # Unit centroids make the dot product cosine similarity.
+            # A zero centroid yields distance 1, and clipping absorbs roundoff.
             sim = float(np.dot(centroids[a], centroids[b]))
-            dist = float(1.0 - sim)
+            dist = float(np.clip(1.0 - sim, 0.0, 2.0))
             out[(a, b)] = dist
             out[(b, a)] = dist  # symmetric
     return out
