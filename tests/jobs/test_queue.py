@@ -153,6 +153,56 @@ def test_expired_lease_is_reclaimed_and_resumable(queue, clock) -> None:
     assert relet.job.id == job.id and relet.job.attempts == 2
 
 
+@pytest.mark.parametrize(("max_attempts", "requires_credentials"), [
+    pytest.param(3, False, id="attempts-left"),
+    pytest.param(1, False, id="attempt-cap"),
+    pytest.param(3, True, id="credential-bound"),
+])
+def test_reclaim_cancels_expired_lease(queue, clock, max_attempts, requires_credentials) -> None:
+    job, _ = queue.enqueue(
+        "extract",
+        max_attempts=max_attempts,
+        requires_credentials=requires_credentials,
+        credential_holder="w1" if requires_credentials else None,
+    )
+    lease = queue.lease("w1", lease_seconds=10)
+    assert lease is not None and lease.job.id == job.id
+    flagged = queue.request_cancel(job.id)
+    assert flagged.status is JobStatus.RUNNING and flagged.cancel_requested
+    last_seq = queue.events(job.id)[-1].seq
+
+    other, _ = queue.enqueue("extract")
+    other_lease = queue.lease("w1", lease_seconds=10)
+    assert other_lease is not None and other_lease.job.id == other.id
+    clock.advance(11)
+    assert set(queue.reclaim_expired()) == {job.id, other.id}
+
+    cancelled = queue.get(job.id)
+    assert cancelled.status is JobStatus.CANCELLED
+    assert cancelled.cancel_requested and cancelled.attempts == 1
+    assert cancelled.finished_at == cancelled.updated_at == clock.t
+    assert cancelled.lease_owner is None and cancelled.lease_expires_at is None
+    with queue.connect() as conn:
+        row = conn.execute("SELECT lease_token FROM jobs WHERE id = ?", (job.id,)).fetchone()
+        assert row["lease_token"] is None
+    event, = queue.events(job.id, after_seq=last_seq)
+    assert event.ts == clock.t and event.stage == "queue"
+    assert "cancelled" in event.message and "lease expired" in event.message
+
+    clock.advance(1)
+    assert queue.reclaim_expired() == []
+    assert not queue.heartbeat(lease)
+    assert not queue.update_progress(lease, progress_pct=80, message="late progress")
+    assert not queue.complete(lease, {"late": True})
+    assert queue.get(job.id) == cancelled
+    assert queue.events(job.id, after_seq=last_seq) == [event]
+
+    recovered = queue.lease("w2")
+    assert recovered is not None and recovered.job.id == other.id and recovered.job.attempts == 2
+    assert queue.complete(recovered)
+    assert queue.lease("w2") is None
+
+
 def test_reclaim_parks_credential_jobs_as_needs_credentials(queue, clock) -> None:
     job, _ = queue.enqueue("extract", corpus_id="c1", requires_credentials=True,
                            credential_holder="w1")
