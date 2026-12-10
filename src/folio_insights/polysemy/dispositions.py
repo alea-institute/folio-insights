@@ -18,6 +18,7 @@ Phase 9 U6:
 """
 from __future__ import annotations
 
+import fcntl
 import json
 from pathlib import Path
 from typing import Iterator, Literal
@@ -77,14 +78,36 @@ def check_disposition(record: DispositionRecord) -> DispositionRecord:
 
 
 def append_disposition(record: DispositionRecord, path: Path = LOG_PATH) -> None:
-    """Append one JSON line; POSIX O_APPEND atomic for <PIPE_BUF writes.
+    """Append one JSON line under an exclusive local writer lock.
 
-    Refuses (``RejectWithoutRationale``) a reject with an empty rationale.
+    Raise ``ValueError`` for an invalid final record, or
+    ``RejectWithoutRationale`` for a reject with an empty rationale.
     """
     check_disposition(record)
+    entry = record.model_dump_json(exclude_none=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(record.model_dump_json(exclude_none=False) + "\n")
+    # Surrogate escapes let iteration reach and number a line with torn UTF-8.
+    with path.open("a+", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        line = ""
+        tail = None
+        for line_number, line in enumerate(fh, start=1):
+            stripped = line.strip()
+            if stripped:
+                tail = (line_number, stripped)
+
+        if tail is not None:
+            line_number, payload = tail
+            try:
+                payload.encode("utf-8")
+                json.loads(payload)
+            except (ValueError, RecursionError):
+                raise ValueError(f"Invalid disposition JSON at line {line_number}") from None
+
+        separator = "\n" if line and not line.endswith(("\n", "\r")) else ""
+        # Closing the file flushes the append before releasing the lock.
+        fh.write(separator + entry)
 
 
 def read_dispositions(path: Path = LOG_PATH) -> Iterator[DispositionRecord]:
