@@ -176,6 +176,10 @@ class CaseOutcome:
     evidence_score: float
     false_positive: bool
 
+    @property
+    def false_negative(self) -> bool:
+        return self.gold == "polysemy" and self.detector_decision != "polysemy"
+
 
 @dataclass(frozen=True)
 class LabeledSetEvaluation:
@@ -187,7 +191,40 @@ class LabeledSetEvaluation:
 
     @property
     def false_negatives(self) -> int:
-        return sum(1 for o in self.outcomes if o.gold == "polysemy" and o.detector_decision != "polysemy")
+        return sum(outcome.false_negative for outcome in self.outcomes)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialize the gate and count each outcome once by gold and rule set.
+
+        Rule labels are kept as the detector emitted them. Each row contains
+        the sorted distinct labels, with an empty array when no rule matched.
+        """
+        groups: dict[tuple[GoldLabel, tuple[str, ...]], dict[str, int]] = {}
+        for outcome in self.outcomes:
+            rules = tuple(sorted(set(outcome.matched_rules)))
+            counts = groups.setdefault(
+                (outcome.gold, rules),
+                {"samples": 0, "false_positives": 0, "false_negatives": 0},
+            )
+            counts["samples"] += 1
+            counts["false_positives"] += outcome.false_positive
+            counts["false_negatives"] += outcome.false_negative
+
+        return {
+            "format": "folio-insights/polysemy-fp-gate/v1",
+            "cases_sha256": self.cases_sha256,
+            "llm_label": self.llm_label,
+            "gate": self.report.as_dict(),
+            "totals": {
+                "samples": len(self.outcomes),
+                "false_positives": self.report.false_positives,
+                "false_negatives": self.false_negatives,
+            },
+            "breakdown": [
+                {"gold": gold, "matched_rules": list(rules), **counts}
+                for (gold, rules), counts in sorted(groups.items())
+            ],
+        }
 
 
 def _case_shards(case: LabeledCase) -> list[ShardFixture]:
