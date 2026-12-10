@@ -264,3 +264,47 @@ def test_legacy_import_is_idempotent_and_never_runnable(tmp_path, queue) -> None
     import_legacy_jobs(jobs_dir, queue)  # idempotent
     assert len(queue.list_jobs()) == 2
     assert queue.lease("w1") is None  # imported records are never runnable
+
+
+def test_legacy_import_skips_invalid_snapshots_and_continues(tmp_path, queue) -> None:
+    from folio_insights.jobs.legacy import import_legacy_jobs
+
+    jobs_dir = tmp_path / ".jobs"
+    jobs_dir.mkdir()
+    activity = {"stage": "ingestion", "message": "Started"}
+    (jobs_dir / "00.json").write_text(json.dumps({
+        "id": "first", "corpus_id": "first", "status": "pending",
+        "progress_pct": None, "activity_log": [activity],
+    }))
+    (jobs_dir / "01-root.json").write_text("[]")
+    malformed = [
+        ("02-log.json", {"activity_log": {}}, "activity_log must be an array"),
+        ("03-entry.json", {"activity_log": [activity, None]}, "activity_log[1] must be an object"),
+        ("04-progress.json", {"progress_pct": "unknown"}, "progress_pct must be an integer"),
+        ("05-total.json", {"total_units": []}, "total_units must be an integer"),
+        ("06-fraction.json", {"total_units": 1.5}, "total_units must be an integer"),
+        ("07-overflow.json", {"progress_pct": 2**63}, "progress_pct exceeds SQLite integer range"),
+    ]
+    for name, fields, _ in malformed:
+        (jobs_dir / name).write_text(json.dumps({"id": name, "corpus_id": name, **fields}))
+    (jobs_dir / "99.json").write_text(json.dumps({
+        "id": "last", "corpus_id": "last", "status": "completed",
+        "progress_pct": "100", "total_units": "4", "activity_log": None,
+    }))
+
+    rows = import_legacy_jobs(jobs_dir, queue)
+    assert rows == [
+        {"file": "00.json", "outcome": "imported as extract/failed"},
+        {"file": "01-root.json", "outcome": "skipped (expected a JSON object)"},
+        *({"file": name, "outcome": f"skipped ({reason})"} for name, _, reason in malformed),
+        {"file": "99.json", "outcome": "imported as extract/succeeded"},
+    ]
+    assert {job.id for job in queue.list_jobs()} == {"first", "last"}
+    assert queue.get("first").progress_pct == 0
+    assert queue.get("last").progress_pct == 100
+    assert queue.get("last").result == {"total_units": 4}
+
+    assert import_legacy_jobs(jobs_dir, queue) == rows
+    assert len(queue.list_jobs()) == 2
+    assert [event.message for event in queue.events("first")] == ["Started"]
+    assert queue.lease("worker") is None
