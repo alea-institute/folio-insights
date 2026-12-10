@@ -1,4 +1,5 @@
 """Fixture loader tests — OQ-3 gate (FRE distinct from Restatement) + TTL emission smoke."""
+import json
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,49 @@ import pytest
 pytestmark = pytest.mark.polysemy_spike
 
 FIXTURE_DIR = Path(".planning/phases/01-polysemy-distinguo-spike/fixtures/consideration")
+
+
+def _write_shard(path: Path, iri: str, source_doc: str) -> None:
+    path.write_text(
+        json.dumps({
+            "iri": iri,
+            "framework": "CommonLaw",
+            "source_doc": source_doc,
+            "extracted_text": "Synthetic consideration excerpt.",
+            "axiom_summary": "A promise is exchanged for performance.",
+        }),
+        encoding="utf-8",
+    )
+
+
+def test_rejects_duplicate_shard_iri_with_both_filenames(tmp_path: Path) -> None:
+    from folio_insights.polysemy.fixture_loader import load_consideration_fixtures
+
+    iri = "urn:example:shard:duplicate"
+    _write_shard(tmp_path / "first.json", iri, "Synthetic opinion A")
+    _write_shard(tmp_path / "second.json", iri, "Synthetic opinion B")
+
+    with pytest.raises(ValueError) as exc_info:
+        load_consideration_fixtures(tmp_path)
+
+    message = str(exc_info.value)
+    assert iri in message
+    assert "first.json" in message
+    assert "second.json" in message
+
+
+def test_unique_shards_load_in_filename_order(tmp_path: Path) -> None:
+    from folio_insights.polysemy.fixture_loader import load_consideration_fixtures
+
+    first_iri = "urn:example:shard:z"
+    last_iri = "urn:example:shard:a"
+    _write_shard(tmp_path / "z-last.json", last_iri, "Synthetic opinion Z")
+    _write_shard(tmp_path / "a-first.json", first_iri, "Synthetic opinion A")
+
+    assert [shard.iri for shard in load_consideration_fixtures(tmp_path)] == [
+        first_iri,
+        last_iri,
+    ]
 
 
 def test_at_least_20_shards_across_3_frameworks() -> None:
