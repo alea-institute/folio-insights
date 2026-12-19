@@ -46,3 +46,26 @@ async def test_capped_or_disabled_text_screen_is_incomplete(corpus_inputs, disab
     assert result["cluster_modes"] == {"formal": result["clusters"]}
     assert result["nli_checked_clusters"] == 0
     assert "nli_not_run_for_all_clusters" in result["reasons"]
+
+
+async def test_partially_screened_cluster_is_incomplete(monkeypatch):
+    rows = [vshard(
+        number, source_uri="urn:x:benchmark", reference=folio("Synthetic"),
+        speech_act="holding", sense=text, source_span=text,
+    ) for number, text in [
+        (1, "The synthetic rule is applicable."),
+        (2, "A second synthetic rule applies."),
+        (3, ""),
+    ]]
+
+    async def load_inputs(ctx):
+        return rows, FrameworkRegistry.with_defaults()
+
+    monkeypatch.setattr(validator, "load_corpus_inputs", load_inputs)
+    result = await cluster_validation(
+        SimpleNamespace(corpus="benchmark"),
+        tasks=[TaskNode("task", "Synthetic", folio("Synthetic"))], reasoner=None, nli=FakeNli(),
+    )
+    assert result["status"] == "incomplete", result
+    assert result["nli_checked_clusters"] < result["clusters"]
+    assert "nli_partial_text_coverage" in result["reasons"]

@@ -193,7 +193,8 @@ async def cluster_validation(
     Options are ``validation.validator.validate_corpus``'s local inputs, including
     the ancestry resolver, TBox, disjointness seeds and checker backends. The
     validator's documented NLI fallback counts as checked consistency; an
-    unchecked cluster, missing task tree or skipped required checker does not.
+    unchecked cluster, a cluster whose NLI screen left out a member without
+    text, a missing task tree or a skipped required checker does not.
     """
     started = time.perf_counter()
     try:
@@ -206,7 +207,11 @@ async def cluster_validation(
         mapped = sum(bool(task.folio_iri) for task in leaves)
         checked = sum(cluster.mode != "unchecked" and bool(cluster.checkers)
                       for cluster in report.clusters)
-        nli_checked = sum("nli" in cluster.checkers for cluster in report.clusters)
+        nli_ran = [cluster for cluster in report.clusters if "nli" in cluster.checkers]
+        # A member without text was never compared, so its cluster is only partly screened.
+        partial = sum(bool(cluster.detail.get("nli", {}).get("excluded_empty_text"))
+                      for cluster in nli_ran)
+        nli_checked = len(nli_ran) - partial
         warnings = sum(finding.severity == "warning" for finding in report.findings)
         checkers = {name: _checker_status(value)
                     for name, value in report.checkers.model_dump().items()}
@@ -219,6 +224,8 @@ async def cluster_validation(
             reasons.append("unchecked_clusters")
         if nli_checked != len(report.clusters):
             reasons.append("nli_not_run_for_all_clusters")
+        if partial:
+            reasons.append("nli_partial_text_coverage")
         if checkers["nli"] == "failed":
             reasons.append("nli_failed")
         if nodes is None:
