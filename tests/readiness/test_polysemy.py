@@ -5,6 +5,10 @@ import pytest
 
 from folio_insights.readiness import build_readiness_report
 from tests.polysemy.test_fp_gate import _labeled_with_records
+from tests.polysemy.conftest import registered_polysemy_reviewer  # noqa: F401
+
+# Certification now verifies a registered reviewer's signature.
+pytestmark = pytest.mark.usefixtures('registered_polysemy_reviewer')
 
 
 def artifacts(tmp_path, *, n=70, fps=0, certify=False, **cert):
