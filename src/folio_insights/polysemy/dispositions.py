@@ -8,8 +8,9 @@ Phase 9 U6:
 
 * ``labeler`` records who made the disposition: ``"human"`` (the review CLI)
   or ``"agent"`` (a first-pass label, e.g. the synthetic labeled set). Phase 1
-  records predate the field and read as ``None`` (not recorded). Only a
-  ``"human"`` disposition can release a fork (``distinguo.emit_distinguo_fork_ttl``).
+  records predate the field and read as ``None`` (not recorded). A human
+  label alone establishes no authority: fork release also verifies a registered
+  reviewer's ``signed_decision`` bound to the complete record and corpus.
 * A ``reject`` needs a non-empty rationale (KTD9): a reject is the false-
   positive signal, and an unexplained one measures disposition quality, not a
   detector miscall. ``append_disposition`` refuses to write one. Reading stays
@@ -20,10 +21,16 @@ from __future__ import annotations
 
 import fcntl
 import json
+import os
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from folio_insights.proposals.signed_decisions import (
+    DecisionReplayed, DecisionSignaturePolicy, SignedDecision, resolve_policy,
+)
 
 LOG_PATH = Path(".planning/phases/01-polysemy-distinguo-spike/dispositions.jsonl")
 
@@ -42,6 +49,7 @@ class ProposedFork(BaseModel):
         "analogica",
     ] | None = None
     suggested_child_iris: list[str] = []
+    fork_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class DispositionRecord(BaseModel):
@@ -55,6 +63,8 @@ class DispositionRecord(BaseModel):
     reviewed_at_iso: str
     detector_verdict: dict  # full verdict snapshot — NOT a float (B6)
     signature: str | None = None
+    corpus: str | None = None
+    signed_decision: SignedDecision | None = None
     audit_label: str | None = None
     audit_agreement: bool | None = None
     labeler: Literal["human", "agent"] | None = None
@@ -77,37 +87,70 @@ def check_disposition(record: DispositionRecord) -> DispositionRecord:
     return record
 
 
-def append_disposition(record: DispositionRecord, path: Path = LOG_PATH) -> None:
-    """Append one JSON line under an exclusive local writer lock.
+class DispositionLogDamaged(ValueError):
+    """The existing log is not complete JSONL; it is preserved unchanged."""
 
-    Raise ``ValueError`` for an invalid final record, or
-    ``RejectWithoutRationale`` for a reject with an empty rationale.
+
+def append_disposition(
+    record: DispositionRecord, path: Path = LOG_PATH, *,
+    policy: DecisionSignaturePolicy | None = None, now: datetime | None = None,
+) -> DispositionRecord:
+    """Verify and append under one exclusive lock, with exact retries and per-signer nonces.
+
+    Unsigned legacy records remain descriptive. Signed records always require a
+    registered reviewer. A damaged log is refused with the first bad line's
+    number, never repaired or truncated; a complete final record that lacks its
+    newline gets a separator before the new record. Raise ``ValueError`` for an
+    invalid final record, or ``RejectWithoutRationale`` for a reject with an
+    empty rationale.
     """
+    from folio_insights.polysemy.signing import disposition_integrity_problem, verify_disposition
+
     check_disposition(record)
-    entry = record.model_dump_json(exclude_none=False) + "\n"
+    effective = resolve_policy(record.corpus or "default", policy)
+    if record.signed_decision is None:
+        effective.check_unsigned()
+    else:
+        verify_disposition(record, policy=effective)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Surrogate escapes let iteration reach and number a line with torn UTF-8.
     with path.open("a+", encoding="utf-8", errors="surrogateescape", newline="") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
         fh.seek(0)
         line = ""
-        tail = None
+        existing: list[DispositionRecord] = []
         for line_number, line in enumerate(fh, start=1):
             stripped = line.strip()
-            if stripped:
-                tail = (line_number, stripped)
-
-        if tail is not None:
-            line_number, payload = tail
+            if not stripped:
+                continue
             try:
-                payload.encode("utf-8")
-                json.loads(payload)
+                stripped.encode("utf-8")
+                previous = DispositionRecord.model_validate_json(stripped)
+                if disposition_integrity_problem(previous):
+                    raise ValueError("damaged signed record")
             except (ValueError, RecursionError):
-                raise ValueError(f"Invalid disposition JSON at line {line_number}") from None
-
+                raise DispositionLogDamaged(
+                    f"Invalid disposition JSON at line {line_number}; nothing was appended"
+                ) from None
+            existing.append(previous)
+        if record.signed_decision is not None:
+            signed = record.signed_decision
+            for previous in existing:
+                old = previous.signed_decision
+                if old is not None and (old.body.decided_by, old.body.nonce) == (
+                    signed.body.decided_by, signed.body.nonce,
+                ):
+                    if old.body == signed.body:
+                        verify_disposition(previous, policy=effective)
+                        return previous
+                    raise DecisionReplayed("the reviewer's nonce already names another disposition")
+            verify_disposition(record, policy=effective, now=now, check_freshness=True)
         separator = "\n" if line and not line.endswith(("\n", "\r")) else ""
-        # Closing the file flushes the append before releasing the lock.
-        fh.write(separator + entry)
+        fh.seek(0, os.SEEK_END)
+        fh.write(separator + record.model_dump_json(exclude_none=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    return record
 
 
 def read_dispositions(path: Path = LOG_PATH) -> Iterator[DispositionRecord]:
