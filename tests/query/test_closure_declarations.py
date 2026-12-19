@@ -13,7 +13,7 @@ from folio_insights.closure.declarations import (
 from folio_insights.query.closed_world import ClosedWorldScope
 from folio_insights.storage import CorpusStorageContext
 from folio_insights.storage.errors import JournalStateChanged, OperationIdConflict
-from tests.storage.conftest import (
+from tests.storage.conftest import (  # noqa: F401  (fresh_signing_clock: autouse, R17)
     at, fresh_signing_clock, genesis, new_identity, role_assertion, role_revocation, shard,
 )
 
