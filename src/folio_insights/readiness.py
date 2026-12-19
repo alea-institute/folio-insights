@@ -138,8 +138,17 @@ def _tagged(unit: dict) -> bool | None:
     return True if positive else None if unknown else False
 
 
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    obj: dict[str, object] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError
+        obj[key] = value
+    return obj
+
+
 def _read_extraction(path: Path) -> Coverage:
-    doc = json.loads(path.read_text(encoding='utf-8'))
+    doc = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_json_object)
     if not isinstance(doc, dict) or not isinstance(doc.get('units'), list):
         raise ValueError
     units = doc['units']

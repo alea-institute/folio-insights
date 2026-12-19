@@ -81,7 +81,8 @@ def parse_ndjson_text(text: str) -> dict[str, Any]:
     """Assemble a record dict from the NDJSON form (see module docstring)."""
     header: dict[str, Any] | None = None
     propositions: list[Any] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    # LF delimits rows. CRLF leaves JSON whitespace, and Unicode separators can occur in strings.
+    for lineno, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:

@@ -153,6 +153,56 @@ def test_expired_lease_is_reclaimed_and_resumable(queue, clock) -> None:
     assert relet.job.id == job.id and relet.job.attempts == 2
 
 
+@pytest.mark.parametrize(("max_attempts", "requires_credentials"), [
+    pytest.param(3, False, id="attempts-left"),
+    pytest.param(1, False, id="attempt-cap"),
+    pytest.param(3, True, id="credential-bound"),
+])
+def test_reclaim_cancels_expired_lease(queue, clock, max_attempts, requires_credentials) -> None:
+    job, _ = queue.enqueue(
+        "extract",
+        max_attempts=max_attempts,
+        requires_credentials=requires_credentials,
+        credential_holder="w1" if requires_credentials else None,
+    )
+    lease = queue.lease("w1", lease_seconds=10)
+    assert lease is not None and lease.job.id == job.id
+    flagged = queue.request_cancel(job.id)
+    assert flagged.status is JobStatus.RUNNING and flagged.cancel_requested
+    last_seq = queue.events(job.id)[-1].seq
+
+    other, _ = queue.enqueue("extract")
+    other_lease = queue.lease("w1", lease_seconds=10)
+    assert other_lease is not None and other_lease.job.id == other.id
+    clock.advance(11)
+    assert set(queue.reclaim_expired()) == {job.id, other.id}
+
+    cancelled = queue.get(job.id)
+    assert cancelled.status is JobStatus.CANCELLED
+    assert cancelled.cancel_requested and cancelled.attempts == 1
+    assert cancelled.finished_at == cancelled.updated_at == clock.t
+    assert cancelled.lease_owner is None and cancelled.lease_expires_at is None
+    with queue.connect() as conn:
+        row = conn.execute("SELECT lease_token FROM jobs WHERE id = ?", (job.id,)).fetchone()
+        assert row["lease_token"] is None
+    event, = queue.events(job.id, after_seq=last_seq)
+    assert event.ts == clock.t and event.stage == "queue"
+    assert "cancelled" in event.message and "lease expired" in event.message
+
+    clock.advance(1)
+    assert queue.reclaim_expired() == []
+    assert not queue.heartbeat(lease)
+    assert not queue.update_progress(lease, progress_pct=80, message="late progress")
+    assert not queue.complete(lease, {"late": True})
+    assert queue.get(job.id) == cancelled
+    assert queue.events(job.id, after_seq=last_seq) == [event]
+
+    recovered = queue.lease("w2")
+    assert recovered is not None and recovered.job.id == other.id and recovered.job.attempts == 2
+    assert queue.complete(recovered)
+    assert queue.lease("w2") is None
+
+
 def test_reclaim_parks_credential_jobs_as_needs_credentials(queue, clock) -> None:
     job, _ = queue.enqueue("extract", corpus_id="c1", requires_credentials=True,
                            credential_holder="w1")
@@ -264,3 +314,47 @@ def test_legacy_import_is_idempotent_and_never_runnable(tmp_path, queue) -> None
     import_legacy_jobs(jobs_dir, queue)  # idempotent
     assert len(queue.list_jobs()) == 2
     assert queue.lease("w1") is None  # imported records are never runnable
+
+
+def test_legacy_import_skips_invalid_snapshots_and_continues(tmp_path, queue) -> None:
+    from folio_insights.jobs.legacy import import_legacy_jobs
+
+    jobs_dir = tmp_path / ".jobs"
+    jobs_dir.mkdir()
+    activity = {"stage": "ingestion", "message": "Started"}
+    (jobs_dir / "00.json").write_text(json.dumps({
+        "id": "first", "corpus_id": "first", "status": "pending",
+        "progress_pct": None, "activity_log": [activity],
+    }))
+    (jobs_dir / "01-root.json").write_text("[]")
+    malformed = [
+        ("02-log.json", {"activity_log": {}}, "activity_log must be an array"),
+        ("03-entry.json", {"activity_log": [activity, None]}, "activity_log[1] must be an object"),
+        ("04-progress.json", {"progress_pct": "unknown"}, "progress_pct must be an integer"),
+        ("05-total.json", {"total_units": []}, "total_units must be an integer"),
+        ("06-fraction.json", {"total_units": 1.5}, "total_units must be an integer"),
+        ("07-overflow.json", {"progress_pct": 2**63}, "progress_pct exceeds SQLite integer range"),
+    ]
+    for name, fields, _ in malformed:
+        (jobs_dir / name).write_text(json.dumps({"id": name, "corpus_id": name, **fields}))
+    (jobs_dir / "99.json").write_text(json.dumps({
+        "id": "last", "corpus_id": "last", "status": "completed",
+        "progress_pct": "100", "total_units": "4", "activity_log": None,
+    }))
+
+    rows = import_legacy_jobs(jobs_dir, queue)
+    assert rows == [
+        {"file": "00.json", "outcome": "imported as extract/failed"},
+        {"file": "01-root.json", "outcome": "skipped (expected a JSON object)"},
+        *({"file": name, "outcome": f"skipped ({reason})"} for name, _, reason in malformed),
+        {"file": "99.json", "outcome": "imported as extract/succeeded"},
+    ]
+    assert {job.id for job in queue.list_jobs()} == {"first", "last"}
+    assert queue.get("first").progress_pct == 0
+    assert queue.get("last").progress_pct == 100
+    assert queue.get("last").result == {"total_units": 4}
+
+    assert import_legacy_jobs(jobs_dir, queue) == rows
+    assert len(queue.list_jobs()) == 2
+    assert [event.message for event in queue.events("first")] == ["Started"]
+    assert queue.lease("worker") is None

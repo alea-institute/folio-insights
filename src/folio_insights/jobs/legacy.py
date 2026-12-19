@@ -37,17 +37,55 @@ def _ts(iso: str | None) -> float:
         return 0.0
 
 
+def _counter(value: object, name: str) -> int:
+    if value is None:
+        return 0
+    if isinstance(value, (int, str)) and not isinstance(value, bool):
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    raise ValueError(f"{name} must be an integer")
+
+
+def _activity_events(activity_log: object) -> list[tuple[float, str, str]]:
+    if activity_log is None:
+        return []
+    if not isinstance(activity_log, list):
+        raise ValueError("activity_log must be an array")
+    events = []
+    for index, entry in enumerate(activity_log):
+        if not isinstance(entry, dict):
+            raise ValueError(f"activity_log[{index}] must be an object")
+        events.append(
+            (_ts(entry.get("timestamp")), str(entry.get("stage", "")), str(entry.get("message", "")))
+        )
+    return events
+
+
 def import_legacy_jobs(jobs_dir: Path, queue: SQLiteJobQueue) -> list[dict[str, str]]:
     """Import every ``*.json`` job file in ``jobs_dir``. Returns one outcome row per file."""
     out: list[dict[str, str]] = []
     for path in sorted(Path(jobs_dir).glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
             job_id = str(data["id"]).replace("-", "")
             corpus_key = str(data["corpus_id"])
             legacy_status = str(data.get("status", "failed"))
-        except (OSError, ValueError, KeyError) as exc:
+            progress_pct = _counter(data.get("progress_pct"), "progress_pct")
+            if not -(2**63) <= progress_pct < 2**63:
+                raise ValueError("progress_pct exceeds SQLite integer range")
+            total_units = _counter(data.get("total_units"), "total_units")
+            events = _activity_events(data.get("activity_log"))
+        except (OSError, json.JSONDecodeError, UnicodeError, KeyError) as exc:
             out.append({"file": path.name, "outcome": f"skipped ({type(exc).__name__})"})
+            continue
+        except ValueError as exc:
+            out.append({"file": path.name, "outcome": f"skipped ({exc})"})
             continue
         if corpus_key.endswith("_discovery"):
             kind, corpus = "discover", corpus_key[: -len("_discovery")]
@@ -66,13 +104,10 @@ def import_legacy_jobs(jobs_dir: Path, queue: SQLiteJobQueue) -> list[dict[str, 
                 created_at=_ts(data.get("created_at")),
                 updated_at=_ts(data.get("updated_at")),
                 current_stage=data.get("current_stage"),
-                progress_pct=int(data.get("progress_pct") or 0),
-                result={"total_units": int(data.get("total_units") or 0)},
+                progress_pct=progress_pct,
+                result={"total_units": total_units},
                 error=error,
-                events=[
-                    (_ts(a.get("timestamp")), str(a.get("stage", "")), str(a.get("message", "")))
-                    for a in data.get("activity_log") or []
-                ],
+                events=events,
                 idempotency_key=f"legacy:{job_id}",
             )
         except QueueError as exc:

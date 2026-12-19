@@ -19,8 +19,8 @@ Phase 9 U6:
 """
 from __future__ import annotations
 
-import json
 import fcntl
+import json
 import os
 from datetime import datetime
 from pathlib import Path
@@ -95,10 +95,14 @@ def append_disposition(
     record: DispositionRecord, path: Path = LOG_PATH, *,
     policy: DecisionSignaturePolicy | None = None, now: datetime | None = None,
 ) -> DispositionRecord:
-    """Verify and append under one lock, with exact retries and per-signer nonces.
+    """Verify and append under one exclusive lock, with exact retries and per-signer nonces.
 
     Unsigned legacy records remain descriptive. Signed records always require a
-    registered reviewer. A damaged log is refused, never repaired or truncated.
+    registered reviewer. A damaged log is refused with the first bad line's
+    number, never repaired or truncated; a complete final record that lacks its
+    newline gets a separator before the new record. Raise ``ValueError`` for an
+    invalid final record, or ``RejectWithoutRationale`` for a reject with an
+    empty rationale.
     """
     from folio_insights.polysemy.signing import disposition_integrity_problem, verify_disposition
 
@@ -109,19 +113,26 @@ def append_disposition(
     else:
         verify_disposition(record, policy=effective)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with path.open("a+", encoding="utf-8") as fh:
+    # Surrogate escapes let iteration reach and number a line with torn UTF-8.
+    with path.open("a+", encoding="utf-8", errors="surrogateescape", newline="") as fh:
         fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
         fh.seek(0)
-        raw = fh.read()
-        try:
-            if raw and not raw.endswith("\n"):
-                raise ValueError("unterminated record")
-            existing = [DispositionRecord.model_validate_json(line)
-                        for line in raw.splitlines() if line.strip()]
-            if any(disposition_integrity_problem(previous) for previous in existing):
-                raise ValueError("damaged signed record")
-        except ValueError:
-            raise DispositionLogDamaged("dispositions log is damaged; nothing was appended") from None
+        line = ""
+        existing: list[DispositionRecord] = []
+        for line_number, line in enumerate(fh, start=1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                stripped.encode("utf-8")
+                previous = DispositionRecord.model_validate_json(stripped)
+                if disposition_integrity_problem(previous):
+                    raise ValueError("damaged signed record")
+            except (ValueError, RecursionError):
+                raise DispositionLogDamaged(
+                    f"Invalid disposition JSON at line {line_number}; nothing was appended"
+                ) from None
+            existing.append(previous)
         if record.signed_decision is not None:
             signed = record.signed_decision
             for previous in existing:
@@ -134,8 +145,9 @@ def append_disposition(
                         return previous
                     raise DecisionReplayed("the reviewer's nonce already names another disposition")
             verify_disposition(record, policy=effective, now=now, check_freshness=True)
+        separator = "\n" if line and not line.endswith(("\n", "\r")) else ""
         fh.seek(0, os.SEEK_END)
-        fh.write(record.model_dump_json(exclude_none=False) + "\n")
+        fh.write(separator + record.model_dump_json(exclude_none=False) + "\n")
         fh.flush()
         os.fsync(fh.fileno())
     return record

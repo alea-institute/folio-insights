@@ -712,13 +712,15 @@ class SQLiteJobQueue:
         return out
 
     def reclaim_expired(self) -> list[str]:
-        """Return expired leases to the queue (crash recovery). Returns the reclaimed job ids.
+        """Recover expired leases and return the reclaimed job ids.
 
-        * a job that still has attempts left and needs no credential -> ``queued`` (it resumes
-          from its stage checkpoint on the next lease);
+        In priority order:
+
+        * a job with a pending cancellation -> ``cancelled``;
+        * a job out of attempts -> ``failed``;
         * a job that needs a credential -> ``needs_credentials`` (its key lived only in the dead
           worker's memory);
-        * a job out of attempts -> ``failed``.
+        * any other job -> ``queued`` (it resumes from its stage checkpoint on the next lease).
 
         Also parks queued credential jobs whose holder stopped heart-beating.
         """
@@ -732,7 +734,9 @@ class SQLiteJobQueue:
             ).fetchall()
             for row in rows:
                 job = self._row_to_job(row)
-                if job.attempts >= job.max_attempts:
+                if job.cancel_requested:
+                    status, msg = JobStatus.CANCELLED, "job cancelled after worker lease expired"
+                elif job.attempts >= job.max_attempts:
                     status, msg = JobStatus.FAILED, (
                         f"lease expired after {job.attempts} attempt(s); giving up")
                 elif job.requires_credentials:
@@ -747,9 +751,9 @@ class SQLiteJobQueue:
                            error = CASE WHEN ? = 'queued' THEN error ELSE ? END,
                            credential_holder = CASE WHEN ? = 'needs_credentials'
                                                     THEN NULL ELSE credential_holder END,
-                           finished_at = CASE WHEN ? = 'failed' THEN ? ELSE finished_at END
+                           finished_at = CASE WHEN ? THEN ? ELSE finished_at END
                        WHERE id = ?""",
-                    (status.value, now, now, status.value, msg, status.value, status.value, now,
+                    (status.value, now, now, status.value, msg, status.value, status in TERMINAL, now,
                      job.id),
                 )
                 self._event(conn, job.id, job.current_stage or "queue", msg)

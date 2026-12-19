@@ -16,7 +16,7 @@ from folio_insights.polysemy.prototype_cluster import build_prototype_cluster
 from folio_insights.polysemy.tbox import disjointness_seed_ttl, load_tbox_seeds
 from folio_insights.shards import Triple
 from folio_insights.store.pyoxigraph_store import PyoxigraphStore
-from folio_insights.validation.clusters import ClusterBuilder
+from folio_insights.validation.clusters import ClusterBuilder, ClusterSet, ShardCluster
 from folio_insights.vocab._constants import framework_iri
 from tests.validation.conftest import folio, vshard
 
@@ -76,11 +76,46 @@ def test_concept_label_overrides_the_local_name() -> None:
     assert {s.term for s in found.candidates[0].shards} == {"bargained consideration"}
 
 
-def test_single_framework_concept_is_not_a_candidate() -> None:
+@pytest.mark.parametrize("missing_members", [(), ("urn:test:missing",)])
+def test_single_framework_concept_is_not_a_candidate(missing_members: tuple[str, ...]) -> None:
     registry = FrameworkRegistry.with_defaults()
     shards = [_about(1, CL, "a"), _about(2, CL, "b")]
-    clusters = ClusterBuilder(registry=registry).build(shards)
-    assert polysemy_candidates(shards, clusters, registry).candidates == []
+    members = tuple(shard.shard_iri for shard in shards) + missing_members
+    clusters = ClusterSet(clusters=[ShardCluster("doctrinal", "consideration", members)])
+    found = polysemy_candidates(shards, clusters, registry)
+
+    assert found.candidates == []
+    assert found.missing_members == list(missing_members)
+
+
+def test_missing_members_follow_requested_axes_and_preserve_candidates() -> None:
+    registry = FrameworkRegistry.with_defaults()
+    common_law = _about(1, CL, "A promise binds when bargained for.")
+    louisiana = _about(2, LA, "An obligation needs a lawful cause.")
+    unregistered = _about(3, "us.unregistered_body", "Unknown framework.")
+    shards = [common_law, louisiana, unregistered]
+    missing_a, missing_z, source_only = "urn:test:missing-a", "urn:test:missing-z", "urn:test:source"
+    clusters = ClusterSet(clusters=[
+        ShardCluster("doctrinal", "consideration", (
+            missing_z, common_law.shard_iri, louisiana.shard_iri, unregistered.shard_iri,
+        )),
+        ShardCluster("doctrinal", "contract", (missing_z, missing_a)),
+        ShardCluster("source", "document", (source_only,)),
+    ])
+
+    found = polysemy_candidates(shards, clusters, registry)
+
+    assert found.missing_members == [missing_a, missing_z]
+    assert found.unregistered_frameworks == {"us.unregistered_body": [unregistered.shard_iri]}
+    assert [candidate.concept for candidate in found.candidates] == [CONCEPT]
+    assert [row.iri for row in found.candidates[0].shards] == [
+        common_law.shard_iri, louisiana.shard_iri,
+    ]
+
+    source = polysemy_candidates(shards, clusters, registry, axes=("source",))
+    assert source.missing_members == [source_only]
+    assert source.unregistered_frameworks == {}
+    assert source.candidates == []
 
 
 def test_candidate_runs_through_the_detector() -> None:

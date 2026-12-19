@@ -17,10 +17,10 @@ Concurrency: appends take an exclusive, non-blocking ``flock`` on
 ``manifest.lock`` in the same directory, retried for at most
 ``LOCK_TIMEOUT_S`` seconds; a lock that stays held raises ``ManifestBusy``.
 Under the lock the seen-key set is reused from a cache keyed by the file's
-``(st_size, st_mtime_ns)`` (rescanned only when the file changed), only new
-lines are appended in one write, and the file is ``fsync`` ed. Reads take no
-lock: an append is a single write of whole lines, and ``read_manifest`` skips
-an unparsable (torn) trailing line instead of failing.
+``(st_size, st_mtime_ns)`` (rescanned only when the file changed). New lines
+are appended with a leading newline if the previous record lacked one, and
+the file is synced. Reads take no lock and skip individual records that fail
+UTF-8 decoding or JSON parsing.
 
 The ``*_async`` wrappers run the blocking work in a worker thread so the
 event loop never waits on the lock, a rescan or ``fsync``.
@@ -115,15 +115,15 @@ def _stamp(path: Path) -> tuple[int, int] | None:
 def _iter_lines(path: Path) -> Iterator[dict[str, Any]]:
     if not path.is_file():
         return
-    with path.open("r", encoding="utf-8") as fh:
+    with path.open("rb") as fh:
         for raw in fh:
-            raw = raw.strip()
-            if not raw:
-                continue
             try:
-                obj = json.loads(raw)
-            except json.JSONDecodeError:
-                continue  # a torn trailing line after a crash
+                line = raw.decode("utf-8").strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue  # a crash can interrupt a record mid-character
             if isinstance(obj, dict):
                 yield obj
 
@@ -212,8 +212,11 @@ def append_manifest(
                 payload = "".join(
                     json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n" for line in new
                 ).encode("utf-8")
-                fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+                fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
                 try:
+                    size = os.fstat(fd).st_size
+                    if size and os.pread(fd, 1, size - 1) != b"\n":
+                        payload = b"\n" + payload
                     view = memoryview(payload)
                     while view:
                         view = view[os.write(fd, view):]

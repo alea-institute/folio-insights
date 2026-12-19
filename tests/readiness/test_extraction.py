@@ -1,9 +1,13 @@
 """Recorded coverage is an aggregate over emitted units, never source coverage."""
 import json
+from pathlib import Path
 
 import pytest
 
 from folio_insights.readiness import build_readiness_report
+
+
+FIXTURES = Path(__file__).with_name('fixtures')
 
 
 def inspect(tmp_path, document):
@@ -64,6 +68,30 @@ def test_empty_is_distinct_from_missing(tmp_path):
     assert empty['recorded_anchor_flags']['fraction'] is None
     assert missing['status'] == 'unavailable'
     assert missing['emitted_units'] is None
+
+
+@pytest.mark.parametrize('fixture', [
+    'extraction_duplicate_total_units.json',
+    'extraction_duplicate_anchor_verified.json',
+])
+def test_duplicate_keys_invalidate_extraction(fixture):
+    report = build_readiness_report(extraction=FIXTURES / fixture)
+    assert report.inputs.extraction == 'invalid'
+    assert report.diagnostics == ('extraction_invalid',)
+    assert report.exit_code == 1
+    assert report.coverage.status == 'unavailable'
+    assert report.coverage.emitted_units is None
+    assert report.coverage.recorded_anchor_flags.fraction is None
+
+
+def test_unique_keys_allow_coverage():
+    report = build_readiness_report(extraction=FIXTURES / 'extraction_valid.json')
+    assert report.inputs.extraction == 'available'
+    assert report.diagnostics == ()
+    assert report.exit_code == 0
+    assert report.coverage.status == 'available'
+    assert report.coverage.emitted_units == 2
+    assert report.coverage.recorded_anchor_flags.fraction == 0.5
 
 
 @pytest.mark.parametrize('document', [

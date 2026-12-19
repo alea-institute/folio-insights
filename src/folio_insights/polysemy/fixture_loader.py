@@ -112,11 +112,20 @@ def load_consideration_fixtures(fixture_dir: Path) -> list[ShardFixture]:
     Sorted by filename for deterministic test ordering. Raises
     `pydantic.ValidationError` if any shard is missing required fields
     (e.g. empty `axiom_summary`), which guards Pitfall 1.
+    Raises `ValueError` with both filenames when two shards share an IRI.
     """
     shards: list[ShardFixture] = []
+    filenames_by_iri: dict[str, str] = {}
     for path in sorted(fixture_dir.glob("*.json")):
         payload = json.loads(path.read_text(encoding="utf-8"))
-        shards.append(ShardFixture.model_validate(payload))
+        shard = ShardFixture.model_validate(payload)
+        if shard.iri in filenames_by_iri:
+            raise ValueError(
+                f"Duplicate shard IRI {shard.iri!r} in "
+                f"{filenames_by_iri[shard.iri]!r} and {path.name!r}"
+            )
+        filenames_by_iri[shard.iri] = path.name
+        shards.append(shard)
     return shards
 
 
