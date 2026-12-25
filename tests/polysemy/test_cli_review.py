@@ -28,7 +28,8 @@ from click.testing import CliRunner
 from folio_insights.polysemy.cli import polysemy
 from folio_insights.polysemy.detector import RuleVerdict
 
-pytestmark = pytest.mark.polysemy_spike
+# The verdict is canned (or two texts long) here; these tests are about prompts and records.
+pytestmark = [pytest.mark.polysemy_spike, pytest.mark.usefixtures("word_embeddings")]
 
 
 @pytest.fixture

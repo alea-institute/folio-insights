@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 from folio_insights.models.knowledge_unit import (
@@ -32,6 +35,29 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             if item.get_closest_marker(marker) is not None:
                 # Show the opt-in reason before benchmark-specific prerequisites.
                 item.add_marker(skip, append=False)
+
+
+class _WordEmbeddings:
+    """Stands in for the sentence model: texts that share words are near."""
+
+    def encode(self, texts: str | list[str], **_: object) -> np.ndarray:
+        many = [texts] if isinstance(texts, str) else list(texts)
+        rows = np.zeros((len(many), 384), dtype=np.float32)
+        for row, text in zip(rows, many, strict=True):
+            for word in re.findall(r"\w+", text.lower()) or ["_"]:
+                row[int(hashlib.md5(word.rstrip("s").encode()).hexdigest(), 16) % 384] += 1
+        rows /= np.linalg.norm(rows, axis=1, keepdims=True)
+        return rows[0] if isinstance(texts, str) else rows
+
+
+@pytest.fixture
+def word_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests whose subject is not the embedding model: run without its download.
+
+    A test that asserts what the real model finds similar must not use this."""
+    for module in ("boundary.semantic", "task_clustering"):
+        monkeypatch.setattr(
+            f"folio_insights.services.{module}._get_model", lambda *_, **__: _WordEmbeddings())
 
 
 @pytest.fixture(autouse=True)

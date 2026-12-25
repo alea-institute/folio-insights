@@ -261,7 +261,9 @@ async def test_phase9_rollup_all_principles_on_one_corpus(tmp_path: Path, offlin
 
 
 @pytest.mark.timeout(180)
-async def test_rollup_without_hermit_reports_the_skips(tmp_path: Path, offline: None) -> None:
+async def test_rollup_without_hermit_reports_the_skips(
+    tmp_path: Path, word_embeddings: None
+) -> None:
     """The no-JRE path, forced: HermiT steps are reported skipped with the
     reason, the formal clash goes unflagged (no NLI contradiction in it) and
     every other principle still holds on a smaller corpus."""
