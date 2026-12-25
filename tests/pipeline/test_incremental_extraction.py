@@ -475,3 +475,43 @@ async def test_resume_from_an_older_dedup_checkpoint_does_not_claim_nothing_was_
                                                    units=[unit]), corpus.out / "c")
     await corpus.process(queued=False)
     assert "absorbed_sources" not in corpus.output()["summary"]
+
+
+# ---- a stopped run resumes only over the files it read ----
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "remove"])
+async def test_a_stopped_run_does_not_resume_over_changed_sources(corpus: Corpus, change: str) -> None:
+    corpus.write("a", "alpha")
+    corpus.write("b", "beta")
+    corpus.units.crash = True
+    with pytest.raises(RuntimeError):
+        await corpus.process(queued=False)
+    corpus.units.crash = False
+    if change == "edit":
+        corpus.write("a", "alpha two")
+    elif change == "add":
+        corpus.write("c", "gamma")
+    else:
+        (corpus.src / "b.xml").unlink()
+
+    await corpus.process(queued=False)
+
+    assert set(corpus.ids()) == {"edit": {"alpha two", "beta"}, "add": {"alpha", "beta", "gamma"},
+                                 "remove": {"alpha"}}[change]
+    assert "sources_sha256" not in json.dumps(corpus.output())
+
+
+async def test_a_stopped_run_never_replays_into_another_folder(corpus: Corpus, tmp_path: Path) -> None:
+    corpus.write("a", "alpha")
+    corpus.units.crash = True
+    with pytest.raises(RuntimeError):
+        await corpus.process(queued=False)
+    corpus.units.crash = False
+    corpus.src = tmp_path / "other"
+    corpus.src.mkdir()
+    corpus.write("b", "beta")
+
+    await corpus.process(queued=False)
+
+    assert set(corpus.ids()) == {"beta"}
