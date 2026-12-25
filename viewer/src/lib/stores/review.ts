@@ -3,12 +3,16 @@
  */
 import { writable, get } from 'svelte/store';
 import {
+	fetchTree,
 	fetchUnits,
 	reviewUnit as apiReviewUnit,
 	fetchStats,
 	type KnowledgeUnitResponse,
 	type ReviewStats,
 } from '$lib/api/client';
+import { newestLoad } from '$lib/latest';
+import { onCorpusChange } from './corpus';
+import { selectedConcept, treeData } from './tree';
 
 /** Knowledge units for the currently selected concept. */
 export const units = writable<KnowledgeUnitResponse[]>([]);
@@ -40,6 +44,32 @@ export const announcement = writable<string>('');
 // Actions
 // ---------------------------------------------------------------------------
 
+const treeLoad = newestLoad();
+const unitsLoad = newestLoad();
+const statsLoad = newestLoad();
+
+onCorpusChange(() => {
+	treeLoad();
+	unitsLoad();
+	statsLoad();
+	treeData.set([]);
+	selectedConcept.set(null);
+	units.set([]);
+	selectedUnit.set(null);
+	reviewStats.set(null);
+	editorOpen.set(false);
+	loading.set(false);
+});
+
+/** Load a corpus's concept tree. False when it failed or a newer load replaced it. */
+export async function loadTree(corpus: string): Promise<boolean> {
+	const isNewest = treeLoad();
+	const result = await fetchTree(corpus);
+	if (!isNewest()) return false;
+	treeData.set('error' in result ? [] : result);
+	return !('error' in result);
+}
+
 /**
  * Load knowledge units for a concept and confidence filter, updating stores.
  */
@@ -48,8 +78,10 @@ export async function loadUnits(
 	conceptIri?: string,
 	confidence?: string
 ): Promise<void> {
+	const isNewest = unitsLoad();
 	loading.set(true);
 	const result = await fetchUnits(corpus, conceptIri, confidence);
+	if (!isNewest()) return;
 	if ('error' in result) {
 		units.set([]);
 	} else {
@@ -104,8 +136,9 @@ export async function submitReview(
  * Refresh review statistics from the API.
  */
 export async function refreshStats(corpus: string): Promise<void> {
+	const isNewest = statsLoad();
 	const result = await fetchStats(corpus);
-	if (!('error' in result)) {
+	if (isNewest() && !('error' in result)) {
 		reviewStats.set(result);
 	}
 }

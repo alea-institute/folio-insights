@@ -16,6 +16,8 @@ import {
 	type ContradictionResponse,
 	type DiscoveryStatsResponse,
 } from '$lib/api/client';
+import { newestLoad } from '$lib/latest';
+import { onCorpusChange } from './corpus';
 
 // ---------------------------------------------------------------------------
 // Tree state
@@ -93,11 +95,32 @@ export const taskAnnouncement = writable<string>('');
 // Actions
 // ---------------------------------------------------------------------------
 
+const treeLoad = newestLoad();
+const detailLoad = newestLoad();
+const unitsLoad = newestLoad();
+const contradictionsLoad = newestLoad();
+const statsLoad = newestLoad();
+
+onCorpusChange(() => {
+	for (const begin of [treeLoad, detailLoad, unitsLoad, contradictionsLoad, statsLoad]) begin();
+	taskTreeData.set([]);
+	selectedTaskId.set(null);
+	taskDetail.set(null);
+	taskUnits.set([]);
+	selectedUnitId.set(null);
+	taskLoading.set(false);
+	contradictions.set([]);
+	selectedContradictionId.set(null);
+	discoveryStats.set(null);
+});
+
 /**
  * Load the task tree for a corpus.
  */
 export async function loadTaskTree(corpusId: string, mode?: string): Promise<void> {
+	const isNewest = treeLoad();
 	const result = await fetchTaskTree(corpusId, mode);
+	if (!isNewest()) return;
 	if (!('error' in result)) {
 		taskTreeData.set(result);
 		// Auto-select first task node if none selected
@@ -127,8 +150,10 @@ function findFirstTask(nodes: TaskTreeNode[]): TaskTreeNode | null {
  * Load detail for a specific task.
  */
 export async function loadTaskDetail(corpusId: string, taskId: string): Promise<void> {
+	const isNewest = detailLoad();
 	taskLoading.set(true);
 	const result = await fetchTaskDetail(corpusId, taskId);
+	if (!isNewest()) return;
 	if (!('error' in result)) {
 		taskDetail.set(result);
 	} else {
@@ -141,7 +166,9 @@ export async function loadTaskDetail(corpusId: string, taskId: string): Promise<
  * Load knowledge units for a specific task.
  */
 export async function loadTaskUnits(corpusId: string, taskId: string): Promise<void> {
+	const isNewest = unitsLoad();
 	const result = await fetchTaskUnits(corpusId, taskId);
+	if (!isNewest()) return;
 	if (!('error' in result)) {
 		taskUnits.set(result);
 		// Auto-select first unit
@@ -168,7 +195,8 @@ export async function submitTaskReview(
 ): Promise<void> {
 	const result = await apiReviewTask(corpusId, taskId, status, editedLabel, note);
 	if (!('error' in result)) {
-		taskDetail.set(result);
+		// The reviewer may have moved on while the decision was saved.
+		if (get(selectedTaskId) === taskId) taskDetail.set(result);
 		taskAnnouncement.set(`Task ${status}`);
 		// Reload tree to reflect review status change
 		const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
@@ -180,7 +208,9 @@ export async function submitTaskReview(
  * Load contradictions for a corpus.
  */
 export async function loadContradictions(corpusId: string): Promise<void> {
+	const isNewest = contradictionsLoad();
 	const result = await fetchContradictions(corpusId);
+	if (!isNewest()) return;
 	if (!('error' in result)) {
 		contradictions.set(result);
 	} else {
@@ -192,7 +222,9 @@ export async function loadContradictions(corpusId: string): Promise<void> {
  * Load discovery statistics for a corpus.
  */
 export async function loadDiscoveryStats(corpusId: string): Promise<void> {
+	const isNewest = statsLoad();
 	const result = await fetchDiscoveryStats(corpusId);
+	if (!isNewest()) return;
 	if (!('error' in result)) {
 		discoveryStats.set(result);
 	} else {

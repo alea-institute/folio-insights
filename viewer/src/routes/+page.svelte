@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchTree } from '$lib/api/client';
 	import { bulkApprove } from '$lib/api/client';
 	import { treeData, selectedConcept, viewMode, confidenceFilter } from '$lib/stores/tree';
-	import { loadUnits, selectedUnit, navigateUnit, submitReview, refreshStats, editorOpen, announcement } from '$lib/stores/review';
+	import { loadTree, loadUnits, selectedUnit, navigateUnit, submitReview, refreshStats, editorOpen, announcement } from '$lib/stores/review';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import FolioTree from '$lib/components/FolioTree.svelte';
 	import DetailView from '$lib/components/DetailView.svelte';
@@ -29,17 +28,15 @@
 	// Reload tree when corpus changes (including initial mount)
 	$effect(() => {
 		const cid = corpusId;
-		fetchTree(cid).then((result) => {
-			if (!('error' in result)) {
-				$treeData = result;
-				// Auto-select first node if nothing is selected
-				if (!$selectedConcept && result.length > 0) {
-					const first = result[0].children.length > 0 ? result[0].children[0] : result[0];
-					if (first.iri) {
-						$selectedConcept = first;
-						const confValue = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-						loadUnits(cid, first.iri, confValue);
-					}
+		loadTree(cid).then((loaded) => {
+			// Auto-select first node if nothing is selected
+			const root = $treeData[0];
+			if (loaded && !$selectedConcept && root) {
+				const first = root.children[0] ?? root;
+				if (first.iri) {
+					$selectedConcept = first;
+					const confValue = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
+					loadUnits(cid, first.iri, confValue);
 				}
 			}
 		});

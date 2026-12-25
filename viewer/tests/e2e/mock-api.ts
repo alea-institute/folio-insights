@@ -44,6 +44,9 @@ function defaultAnswer({ path, query, body }: Call): unknown {
 	if (taskPath === 'tasks/tree') {
 		return [task('T1', { children: [task('T1a', { parent_id: 'T1', depth: 1 })] }), task('T2')];
 	}
+	if (path.startsWith('/corpora/') && path.endsWith('/files')) {
+		return [{ filename: `${path.split('/')[2]}.md`, size_bytes: 10, format: 'md' }];
+	}
 	if (taskPath === 'tasks/bulk-approve') return { approved_count: 2, task_ids: [] };
 	if (taskPath === 'tasks' && body) return taskDetail('new', { label: body.label, is_manual: true });
 	if (taskPath === 'discovery/stats') {

@@ -28,6 +28,7 @@
 	} from '$lib/stores/discovery';
 	import { uploadFiles, fetchCorpusFiles } from '$lib/api/client';
 	import type { CorpusFile } from '$lib/api/client';
+	import { newestLoad } from '$lib/latest';
 	import {
 		submitJob,
 		cancelJob,
@@ -63,15 +64,18 @@
 	let navTimer: ReturnType<typeof setTimeout> | null = null;
 	let discoveryNavTimer: ReturnType<typeof setTimeout> | null = null;
 
+	const filesLoad = newestLoad();
+
 	// Load files when corpus changes
 	$effect(() => {
 		const corpus = $selectedCorpus;
+		files = [];
 		if (corpus) {
 			resetProcessing();
 			resetDiscovery();
 			loadFiles(corpus.id);
 		} else {
-			files = [];
+			filesLoad();
 			resetProcessing();
 			resetDiscovery();
 		}
@@ -137,8 +141,9 @@
 	);
 
 	async function loadFiles(corpusId: string) {
+		const isNewest = filesLoad();
 		const result = await fetchCorpusFiles(corpusId);
-		if (!('error' in result)) {
+		if (isNewest() && !('error' in result)) {
 			files = result.map((f: CorpusFile) => ({
 				filename: f.filename,
 				size_bytes: f.size_bytes,
@@ -149,11 +154,12 @@
 	}
 
 	async function handleFiles(fileList: FileList) {
-		if (!$selectedCorpus) return;
+		const corpus = $selectedCorpus;
+		if (!corpus) return;
 		uploading = true;
-		const result = await uploadFiles($selectedCorpus.id, fileList);
-		if (!('error' in result)) {
-			await loadFiles($selectedCorpus.id);
+		const result = await uploadFiles(corpus.id, fileList);
+		if (!('error' in result) && $selectedCorpus?.id === corpus.id) {
+			await loadFiles(corpus.id);
 		}
 		uploading = false;
 	}

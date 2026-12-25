@@ -10,6 +10,16 @@ export const corpora = writable<CorpusInfo[]>([]);
 /** Currently selected corpus. */
 export const selectedCorpus = writable<CorpusInfo | null>(null);
 
+/** Run `reset` each time another corpus is selected, so nothing of the old one stays on screen. */
+export function onCorpusChange(reset: () => void): void {
+	let shown: string | undefined;
+	selectedCorpus.subscribe((corpus) => {
+		if (corpus?.id === shown) return;
+		shown = corpus?.id;
+		reset();
+	});
+}
+
 /** Loading state for corpus operations. */
 export const corpusLoading = writable<boolean>(false);
 
