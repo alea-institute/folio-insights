@@ -210,6 +210,101 @@ async def test_hierarchy_edit_move(
 
 
 # ---------------------------------------------------------------------------
+# Tests: structure edits that would lose tasks or units
+# ---------------------------------------------------------------------------
+
+
+def _shape(nodes: list[dict]) -> dict:
+    return {n["id"]: (n["unit_count"], _shape(n["children"])) for n in nodes}
+
+
+async def _tree(client: AsyncClient, corpus_id: str) -> dict:
+    return _shape((await client.get(f"/api/v1/corpus/{corpus_id}/tasks/tree")).json())
+
+
+async def _edit(client: AsyncClient, corpus_id: str, kind: str, source: str, target: str):
+    return await client.post(
+        f"/api/v1/corpus/{corpus_id}/tasks/hierarchy-edit",
+        json={"edit_type": kind, "source_task_id": source, "target_task_id": target},
+    )
+
+
+@pytest.mark.parametrize("kind, source, target, status", [
+    ("move", "task-a", "task-b", 409),  # under its own child
+    ("move", "task-a", "task-a", 409),
+    ("merge", "task-b", "task-b", 409),
+    ("move", "task-b", "gone", 404),
+    ("merge", "task-b", "gone", 404),
+    ("move", "gone", "task-b", 404),
+])
+async def test_an_edit_that_would_lose_tasks_is_refused(
+    client: AsyncClient, configure_tmp_output: Path, kind: str, source: str, target: str, status: int
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    before = await _tree(client, corpus_id)
+    resp = await _edit(client, corpus_id, kind, source, target)
+    assert resp.status_code == status, resp.text
+    assert await _tree(client, corpus_id) == before
+    import sqlite3
+
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM hierarchy_edits").fetchone() == (0,)
+
+
+async def test_merging_a_parent_keeps_its_children_and_contradictions(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    import sqlite3
+
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        db.execute("INSERT INTO contradictions (task_id, unit_id_a, unit_id_b, nli_score, "
+                   "contradiction_type, corpus_name) VALUES ('task-a','unit-001','unit-002',0.9,'full',?)",
+                   (corpus_id,))
+    # Into its own child: the child takes the parent's place.
+    assert (await _edit(client, corpus_id, "merge", "task-a", "task-b")).status_code == 200
+    assert await _tree(client, corpus_id) == {"task-b": (2, {"task-c": (0, {})})}
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        assert db.execute("SELECT task_id FROM contradictions").fetchall() == [("task-b",)]
+        assert db.execute("SELECT parent_task_id FROM task_decisions WHERE task_id='task-b'").fetchone() == (None,)
+
+
+@pytest.mark.parametrize("source, target, kept", [
+    (None, None, None),
+    ("keep_a", None, "keep_a"),  # the reviewer's answer survives the merge
+    (None, "keep_b", "keep_b"),
+    ("keep_a", "keep_b", "keep_b"),
+])
+async def test_merging_two_tasks_with_the_same_contradiction_keeps_one(
+    client: AsyncClient, configure_tmp_output: Path,
+    source: str | None, target: str | None, kept: str | None,
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    import sqlite3
+
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        db.executemany(
+            "INSERT INTO contradictions (task_id, unit_id_a, unit_id_b, nli_score, "
+            "contradiction_type, corpus_name, resolution) VALUES (?, 'unit-001', ?, 0.9, 'full', ?, ?)",
+            [("task-b", "unit-002", corpus_id, source), ("task-a", "unit-002", corpus_id, target),
+             ("task-b", "unit-003", corpus_id, None)])
+    assert (await _edit(client, corpus_id, "merge", "task-b", "task-a")).status_code == 200
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        assert db.execute("SELECT task_id, unit_id_b, resolution FROM contradictions "
+                          "ORDER BY unit_id_b").fetchall() == [
+            ("task-a", "unit-002", kept), ("task-a", "unit-003", None)]
+
+
+async def test_deleting_a_task_moves_its_children_up(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    await _edit(client, corpus_id, "move", "task-c", "task-b")  # a > b > c
+    assert (await client.delete(f"/api/v1/corpus/{corpus_id}/tasks/task-b")).status_code == 204
+    assert await _tree(client, corpus_id) == {"task-a": (1, {"task-c": (0, {})})}
+
+
+# ---------------------------------------------------------------------------
 # Tests: Source authority
 # ---------------------------------------------------------------------------
 
@@ -245,3 +340,52 @@ async def test_source_authority_upsert(
     # Verify only one entry
     list_resp2 = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
     assert len(list_resp2.json()) == 1
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+async def test_a_later_decision_keeps_the_reviewers_label(
+    client: AsyncClient, configure_tmp_output: Path, status: str
+):
+    """Approving a relabelled task approves the new label; it must not bring the old one back."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    url = f"/api/v1/corpus/{corpus_id}/tasks/task-a/review"
+    for body in ({"status": "edited", "edited_label": "Better label"}, {"status": status}):
+        resp = await client.post(url, json=body)
+    assert (resp.json()["review_status"], resp.json()["label"]) == (status, "Better label")
+
+    resp = await client.post(url, json={"status": "edited", "edited_label": "Best label"})
+    assert resp.json()["label"] == "Best label"
+
+
+async def test_approving_tasks_by_confidence_leaves_decided_ones_alone(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    base = f"/api/v1/corpus/{corpus_id}/tasks"
+    await client.post(f"{base}/task-a/review", json={"status": "rejected", "note": "Too broad."})
+    resp = await client.post(f"{base}/bulk-approve", json={"confidence_min": 0.4})
+    assert (resp.json()["approved_count"], resp.json()["task_ids"]) == (1, ["task-b"])
+    assert (await client.get(f"{base}/task-a")).json()["review_status"] == "rejected"
+
+
+async def test_bulk_approve_counts_only_tasks_that_exist(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/tasks/bulk-approve",
+                             json={"task_ids": ["task-a", "unit-001"]})
+    assert (resp.json()["approved_count"], resp.json()["task_ids"]) == (1, ["task-a"])
+
+
+async def test_a_tasks_units_carry_their_review_decisions(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The Tasks page filters, colors, and approves units by this state."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    url = f"/api/v1/corpus/{corpus_id}/tasks/task-a/units"
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("unreviewed", None)
+    await client.post("/api/v1/units/unit-001/review", params={"corpus": corpus_id},
+                      json={"status": "edited", "edited_text": "Better."})
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("edited", "Better.")

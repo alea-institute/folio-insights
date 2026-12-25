@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchTree } from '$lib/api/client';
-	import { bulkApprove } from '$lib/api/client';
 	import { treeData, selectedConcept, viewMode, confidenceFilter } from '$lib/stores/tree';
-	import { loadUnits, selectedUnit, navigateUnit, submitReview, refreshStats, editorOpen, announcement } from '$lib/stores/review';
+	import { loadTree, loadUnits, selectedUnit, navigateUnit, submitReview, approveAllHigh, editorOpen, announcement } from '$lib/stores/review';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import FolioTree from '$lib/components/FolioTree.svelte';
 	import DetailView from '$lib/components/DetailView.svelte';
 	import SourceContext from '$lib/components/SourceContext.svelte';
 	import KeyboardShortcuts from '$lib/components/KeyboardShortcuts.svelte';
+	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TreeNode } from '$lib/api/client';
 
 	let leftWidth = $state(320);
@@ -28,17 +27,15 @@
 	// Reload tree when corpus changes (including initial mount)
 	$effect(() => {
 		const cid = corpusId;
-		fetchTree(cid).then((result) => {
-			if (!('error' in result)) {
-				$treeData = result;
-				// Auto-select first node if nothing is selected
-				if (!$selectedConcept && result.length > 0) {
-					const first = result[0].children.length > 0 ? result[0].children[0] : result[0];
-					if (first.iri) {
-						$selectedConcept = first;
-						const confValue = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-						loadUnits(cid, first.iri, confValue);
-					}
+		loadTree(cid).then((loaded) => {
+			// Auto-select first node if nothing is selected
+			const root = $treeData[0];
+			if (loaded && !$selectedConcept && root) {
+				const first = root.children[0] ?? root;
+				if (first.iri) {
+					$selectedConcept = first;
+					const confValue = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
+					loadUnits(cid, first.iri, confValue);
 				}
 			}
 		});
@@ -79,17 +76,7 @@
 
 	function handleKeydown(e: KeyboardEvent) {
 		// Don't intercept when typing in inputs/textareas
-		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-		// Tab: cycle panes
-		if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-			e.preventDefault();
-			if (focusedPane === 'tree') focusedPane = 'detail';
-			else if (focusedPane === 'detail') focusedPane = 'source';
-			else focusedPane = 'tree';
-			return;
-		}
+		if (isTyping(e)) return;
 
 		// ? : show shortcuts
 		if (e.key === '?') {
@@ -113,6 +100,8 @@
 			return;
 		}
 
+		if (isClaimed(e)) return;
+
 		// If editor is open, don't intercept review shortcuts
 		if ($editorOpen) return;
 
@@ -126,32 +115,20 @@
 		const unit = $selectedUnit;
 		if (e.key === 'A' && e.shiftKey) {
 			e.preventDefault();
-			handleBulkApprove();
+			approveAllHigh(corpusId);
 			return;
 		}
 
 		if (unit && (focusedPane === 'detail' || focusedPane === 'tree')) {
-			if (e.key === 'a' || e.key === 'A') { submitReview(unit.id, 'approved'); return; }
-			if (e.key === 'r' || e.key === 'R') { submitReview(unit.id, 'rejected'); return; }
-			if (e.key === 'e' || e.key === 'E') { $editorOpen = true; return; }
+			if (e.key === 'a' || e.key === 'A') { submitReview(unit.id, 'approved', corpusId); return; }
+			if (e.key === 'r' || e.key === 'R') { submitReview(unit.id, 'rejected', corpusId); return; }
+			if (e.key === 'e' || e.key === 'E') { e.preventDefault(); $editorOpen = true; return; }
 			if (e.key === 's' || e.key === 'S') { navigateUnit('next'); return; }
 		}
 
 		// Navigation
 		if (e.key === 'j' || e.key === 'ArrowDown') { navigateUnit('next'); return; }
 		if (e.key === 'k' || e.key === 'ArrowUp') { navigateUnit('prev'); return; }
-	}
-
-	async function handleBulkApprove() {
-		const result = await bulkApprove(corpusId, undefined, 0.8);
-		if (!('error' in result)) {
-			await refreshStats(corpusId);
-			const concept = $selectedConcept;
-			if (concept) {
-				const conf = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-				await loadUnits(corpusId, concept.iri, conf);
-			}
-		}
 	}
 
 	function selectConcept(node: TreeNode) {
@@ -189,6 +166,7 @@
 		role="region"
 		aria-label="FOLIO concept tree"
 		onclick={() => (focusedPane = 'tree')}
+		onfocusin={() => (focusedPane = 'tree')}
 	>
 		<FolioTree onselectconcept={selectConcept} />
 	</div>
@@ -214,8 +192,9 @@
 			role="region"
 			aria-label="Knowledge unit detail"
 			onclick={() => (focusedPane = 'detail')}
+			onfocusin={() => (focusedPane = 'detail')}
 		>
-			<DetailView />
+			<DetailView corpus={corpusId} />
 		</div>
 
 		<!-- Vertical Divider -->
@@ -237,6 +216,7 @@
 			role="region"
 			aria-label="Source context"
 			onclick={() => (focusedPane = 'source')}
+			onfocusin={() => (focusedPane = 'source')}
 		>
 			<SourceContext />
 		</div>
@@ -379,5 +359,40 @@
 	.view-toggle button.active {
 		background: var(--accent);
 		color: #fff;
+	}
+
+	/* Phone: one column that scrolls, each pane as wide as the screen. The panes' sizes are
+	   inline styles, set by dragging the dividers, so these need !important. */
+	@media (max-width: 700px) {
+		.three-pane {
+			flex-direction: column;
+			height: auto;
+			overflow: visible;
+		}
+
+		.pane-left {
+			width: 100% !important;
+			min-width: 0;
+			max-width: none;
+			height: 35vh;
+			border-right: 0;
+			border-bottom: 4px solid var(--border);
+		}
+
+		.pane-right {
+			flex: none;
+			overflow: visible;
+		}
+
+		.pane-detail,
+		.pane-source {
+			height: auto !important;
+			overflow: visible;
+		}
+
+		.divider,
+		.view-toggle {
+			display: none;
+		}
 	}
 </style>

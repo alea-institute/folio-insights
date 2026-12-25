@@ -149,7 +149,7 @@ export async function fetchUnits(
 export async function reviewUnit(
 	unitId: string,
 	status: string,
-	corpus: string = 'default',
+	corpus: string,
 	editedText?: string,
 	note?: string
 ): Promise<KnowledgeUnitResponse | { error: string }> {
@@ -164,7 +164,7 @@ export async function reviewUnit(
 }
 
 export async function bulkApprove(
-	corpus: string = 'default',
+	corpus: string,
 	unitIds?: string[],
 	confidenceMin?: number
 ): Promise<{ approved_count: number; unit_ids: string[] } | { error: string }> {
@@ -233,6 +233,9 @@ export interface CorpusFile {
 	filename: string;
 	size_bytes: number;
 	format: string;
+	status: 'pending' | 'complete' | 'error';
+	/** Why the last run got no text from the file. */
+	error: string | null;
 }
 
 export async function fetchCorpora(): Promise<CorpusInfo[] | { error: string }> {
@@ -248,8 +251,12 @@ export async function createCorpusApi(name: string): Promise<CorpusInfo | { erro
 }
 
 export async function deleteCorpusApi(corpusId: string): Promise<void | { error: string }> {
-	const res = await apiFetch(`${API_BASE}/api/v1/corpora/${corpusId}`, { method: 'DELETE' });
-	if (!res.ok) return { error: `${res.status}: ${await res.text()}` };
+	try {
+		const res = await apiFetch(`${API_BASE}/api/v1/corpora/${corpusId}`, { method: 'DELETE' });
+		if (!res.ok) return { error: `${res.status}: ${await res.text()}` };
+	} catch (err) {
+		return { error: String(err) };
+	}
 }
 
 export async function fetchCorpusFiles(
@@ -268,7 +275,8 @@ export async function uploadFiles(
 ): Promise<{ uploaded: Array<{ filename: string; size: number }>; count: number } | { error: string }> {
 	const formData = new FormData();
 	for (const file of files) {
-		formData.append('files', file);
+		// Without a name, a browser sends a picked folder's path, which the server refuses.
+		formData.append('files', file, file.name);
 	}
 	try {
 		const res = await apiFetch(`${API_BASE}/api/v1/corpus/${corpusId}/upload`, {
@@ -310,7 +318,9 @@ export interface TaskTreeNode {
 	is_procedural: boolean;
 	is_manual: boolean;
 	depth: number;
-	children: TaskTreeNode[];
+	/** Position in the tree as the tree component reads it: "1.2" is the first root's second child. */
+	path: string;
+	sortOrder: number;
 }
 
 export interface TaskDetailResponse {
@@ -370,13 +380,36 @@ export interface DiscoveryStatsResponse {
 	source_coverage: Record<string, number>;
 }
 
+/** A node as the API sends it: children nested inside, no path. */
+type NestedTask = Omit<TaskTreeNode, 'path' | 'sortOrder'> & { children?: NestedTask[] };
+
+/** The API's nested tree as one list, parents first, each node with its path. */
+export function flattenTaskTree(nodes: NestedTask[], parentPath = ''): TaskTreeNode[] {
+	return nodes.flatMap(({ children = [], ...node }, i) => {
+		const path = parentPath ? `${parentPath}.${i + 1}` : `${i + 1}`;
+		return [{ ...node, path, sortOrder: i }, ...flattenTaskTree(children, path)];
+	});
+}
+
+/** The API's flat unit list as one group per unit type, in the order the types first appear. */
+export function groupUnitsByType(units: KnowledgeUnitResponse[]): TaskUnitGroup[] {
+	const groups = new Map<string, KnowledgeUnitResponse[]>();
+	for (const unit of units) {
+		const group = groups.get(unit.unit_type);
+		if (group) group.push(unit);
+		else groups.set(unit.unit_type, [unit]);
+	}
+	return [...groups].map(([type, units]) => ({ type, units }));
+}
+
 export async function fetchTaskTree(
 	corpusId: string,
 	mode?: string
 ): Promise<TaskTreeNode[] | { error: string }> {
-	return request<TaskTreeNode[]>(
+	const result = await request<NestedTask[]>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks/tree${qs({ mode })}`
 	);
+	return 'error' in result ? result : flattenTaskTree(result);
 }
 
 export async function fetchTaskDetail(
@@ -392,9 +425,10 @@ export async function fetchTaskUnits(
 	corpusId: string,
 	taskId: string
 ): Promise<TaskUnitGroup[] | { error: string }> {
-	return request<TaskUnitGroup[]>(
+	const result = await request<KnowledgeUnitResponse[]>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks/${taskId}/units`
 	);
+	return 'error' in result ? result : groupUnitsByType(result);
 }
 
 export async function reviewTask(
@@ -430,7 +464,8 @@ export async function createTask(
 	corpusId: string,
 	label: string,
 	folioIri?: string,
-	parentTaskId?: string
+	parentTaskId?: string,
+	isProcedural = false
 ): Promise<TaskDetailResponse | { error: string }> {
 	return request<TaskDetailResponse>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks`,
@@ -441,6 +476,7 @@ export async function createTask(
 				label,
 				folio_iri: folioIri,
 				parent_task_id: parentTaskId,
+				is_procedural: isProcedural,
 			}),
 		}
 	);

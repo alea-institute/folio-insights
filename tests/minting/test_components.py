@@ -298,3 +298,16 @@ def test_anchored_passage_must_support_the_distilled_claim(tmp_path):
     outcome = _evaluate(tmp_path, data)
     assert isinstance(outcome, Refused) and outcome.code == 'unsupported_specifics'
     assert outcome.support is not None and not outcome.support.supported
+
+
+def test_a_decomposed_file_name_names_the_same_source() -> None:
+    """macOS archives decompose accents; the source, and so its shard IRI, must not change."""
+    import unicodedata
+
+    from folio_insights.shards import mint_shard_iri
+
+    uris = [source_uri_for("dossier-\u00e9", unicodedata.normalize(form, "c/sources/caf\u00e9.md"))
+            for form in ("NFC", "NFD")]
+    assert uris[0] == uris[1] == "urn:folio:source:dossier-%C3%A9:c/sources/caf%C3%A9.md"
+    assert mint_shard_iri(uris[0], "s") == mint_shard_iri(uris[1], "s")
+    assert source_uri_for(unicodedata.normalize("NFD", "dossier-\u00e9"), "x") == source_uri_for("dossier-\u00e9", "x")

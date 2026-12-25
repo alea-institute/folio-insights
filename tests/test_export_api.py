@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import zipfile
 from io import BytesIO
@@ -320,3 +321,64 @@ async def test_export_bundle_404_no_tasks_at_all(
     )
     assert resp.status_code == 404
     assert resp.json() == {"detail": "No discovered tasks found"}
+
+
+async def _review_both_units(client: AsyncClient, corpus_id: str) -> None:
+    for unit_id, body in (
+        ("unit-001", {"status": "edited", "edited_text": "Prepare each witness twice."}),
+        ("unit-002", {"status": "rejected", "note": "Wrong rule."}),
+    ):
+        resp = await client.post(f"/api/v1/units/{unit_id}/review",
+                                 params={"corpus": corpus_id}, json=body)
+        assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("fmt", ["owl", "ttl", "jsonld"])
+async def test_an_ontology_export_follows_the_reviewers_unit_decisions(
+    client: AsyncClient, configure_tmp_output: Path, fmt: str
+):
+    """The export carries the reviewer's text and leaves out what the reviewer rejected."""
+    corpus_id = await _seed_corpus_with_approved_tasks(configure_tmp_output, client)
+    await _review_both_units(client, corpus_id)
+    text = (await client.get(f"/api/v1/corpus/{corpus_id}/export/{fmt}")).text
+    assert "Prepare each witness twice." in text
+    assert "Always prepare witnesses" not in text
+    assert "File all pretrial motions" not in text
+
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/export/bundle", json={"formats": [fmt]})
+    with zipfile.ZipFile(BytesIO(resp.content)) as bundle:
+        packed = "".join(bundle.read(n).decode() for n in bundle.namelist())
+    assert "Prepare each witness twice." in packed
+    assert "File all pretrial motions" not in packed
+
+
+@pytest.mark.parametrize("fmt", ["markdown", "json", "html"])
+async def test_a_full_dump_shows_the_edit_and_keeps_every_unit(
+    client: AsyncClient, configure_tmp_output: Path, fmt: str
+):
+    """These list rejected tasks too, so they are a record, not a published ontology."""
+    corpus_id = await _seed_corpus_with_approved_tasks(configure_tmp_output, client)
+    await _review_both_units(client, corpus_id)
+    text = (await client.get(f"/api/v1/corpus/{corpus_id}/export/{fmt}")).text
+    assert "Prepare each witness twice." in text
+    assert "Always prepare witnesses" not in text
+    assert "File all pretrial motions" in text
+
+
+@pytest.mark.parametrize(("flag", "keeps_rejected"), [("--approved-only", False), ("--all", True)])
+async def test_the_export_command_follows_unit_decisions(
+    client: AsyncClient, configure_tmp_output: Path, flag: str, keeps_rejected: bool
+):
+    from click.testing import CliRunner
+
+    from folio_insights.cli import cli
+
+    corpus_id = await _seed_corpus_with_approved_tasks(configure_tmp_output, client)
+    await _review_both_units(client, corpus_id)
+    result = await asyncio.to_thread(
+        CliRunner().invoke, cli,
+        ["export", corpus_id, "-o", str(configure_tmp_output), "-f", "ttl", flag, "--no-validate"])
+    assert result.exit_code == 0, result.output
+    text = (configure_tmp_output / corpus_id / "folio-insights.ttl").read_text(encoding="utf-8")
+    assert "Prepare each witness twice." in text
+    assert ("File all pretrial motions" in text) is keeps_rejected
