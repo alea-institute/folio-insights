@@ -97,6 +97,7 @@ from folio_insights.minting.mapper import (
     SHARD_IRI_PREFIX,
     build_shard,
     dependency_fields,
+    earlier_source_uris,
     extract_event_op_id,
     extractor_model,
     mint_op_id,
@@ -587,6 +588,13 @@ async def _mint(
                 continue
 
             existing = await ctx.shards.get(shard_iri) if ctx is not None else None
+            if existing is None and ctx is not None:
+                # A shard minted before names were normalized keeps its IRI, and so its reviews.
+                for uri in earlier_source_uris(namespace, eligible.source_key):
+                    earlier, _ = mint_shard_iri(uri, eligible.verified_span)
+                    if (existing := await ctx.shards.get(earlier)) is not None:
+                        shard_iri = earlier
+                        break
             if existing is not None:
                 event = (EVENT_UNSIGNED_SKIPPED if dry_run else await _ensure_extract_event(
                     ctx, shard_iri, existing.extractor_model, signing_key=signing_key, did=did,
