@@ -125,6 +125,8 @@ app.include_router(bridge.router)
 # ---------------------------------------------------------------------------
 
 _extraction_data: dict[str, dict[str, Any]] = {}
+# Which file each entry above came from. Data a test put there has no stamp and stays.
+_extraction_stamps: dict[str, tuple[int, ...] | None] = {}
 _output_dir: Path = Path("./output")
 _default_corpus: str = "default"
 # Proposed-class decisions (api/services/proposals.py): the corpus storage root holding
@@ -164,24 +166,40 @@ def load_extraction(corpus: str | None = None) -> dict[str, Any]:
     """
     corpus = check_corpus_id(corpus or _default_corpus)
     extraction_path = _output_dir / corpus / "extraction.json"
+    # Taken first: a file replaced during the read then counts as changed.
+    stamp = _extraction_stamp(corpus)
     if extraction_path.exists():
         data = json.loads(extraction_path.read_text(encoding="utf-8"))
     else:
         data = {"corpus": corpus, "units": [], "total_units": 0}
     _extraction_data[corpus] = data
+    _extraction_stamps[corpus] = stamp
     return data
 
 
+def _extraction_stamp(corpus: str) -> tuple[int, ...] | None:
+    """Identify the corpus's ``extraction.json`` as it is now; None if there is none."""
+    try:
+        stat = (_output_dir / corpus / "extraction.json").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 def get_extraction_data(corpus: str | None = None) -> dict[str, Any]:
-    """Return extraction data for *corpus*, loading from disk if needed."""
+    """Return extraction data for *corpus*, reading the file again once it changes: a command
+    line run replaces it, and deleting the corpus removes it."""
     corpus = check_corpus_id(corpus or _default_corpus)
-    if corpus not in _extraction_data:
+    if corpus not in _extraction_data or (
+        corpus in _extraction_stamps and _extraction_stamps[corpus] != _extraction_stamp(corpus)
+    ):
         load_extraction(corpus)
     return _extraction_data[corpus]
 
 
 def set_extraction_data(corpus: str, data: dict[str, Any]) -> None:
     """Directly inject extraction data (used by tests)."""
+    _extraction_stamps.pop(corpus, None)
     _extraction_data[corpus] = data
 
 

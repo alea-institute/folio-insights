@@ -9,6 +9,7 @@
 		selectCorpus,
 		clearCorpusError,
 	} from '$lib/stores/corpus';
+	import { readableError } from '$lib/stores/notice';
 	import type { CorpusInfo } from '$lib/api/client';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 
@@ -17,6 +18,8 @@
 	let deleteTarget = $state<CorpusInfo | null>(null);
 	let creating = $state(false);
 	let createError = $state('');
+	let deleting = $state(false);
+	let deleteError = $state('');
 
 	async function handleCreate(value?: string) {
 		if (!value) {
@@ -31,7 +34,7 @@
 			showCreateDialog = false;
 			createError = '';
 		} else {
-			createError = $corpusError || 'Failed to create corpus. Is the API server running?';
+			createError = `Corpus not created. ${readableError($corpusError ?? '')}`;
 		}
 	}
 
@@ -49,15 +52,19 @@
 	}
 
 	async function handleDeleteConfirm() {
-		if (deleteTarget) {
-			await deleteCorpus(deleteTarget.id);
-		}
-		showDeleteDialog = false;
-		deleteTarget = null;
+		if (!deleteTarget) return;
+		deleting = true;
+		deleteError = '';
+		const deleted = await deleteCorpus(deleteTarget.id);
+		deleting = false;
+		if (deleted) handleDeleteDismiss();
+		else deleteError = `Corpus not deleted. ${readableError($corpusError ?? '')}`;
 	}
 
 	function handleDeleteDismiss() {
 		showDeleteDialog = false;
+		deleteError = '';
+		clearCorpusError();
 		deleteTarget = null;
 	}
 
@@ -71,6 +78,9 @@
 		if (corpus.processing_status === 'processing') return 'Processing...';
 		if (corpus.processing_status === 'pending') return 'Pending...';
 		if (corpus.processing_status === 'failed') return 'Processing failed';
+		if (corpus.processing_status === 'cancelled') return 'Processing cancelled';
+		if (corpus.processing_status === 'needs_credentials') return 'Paused: needs your API key';
+		if (corpus.processing_status === 'budget_exhausted') return 'Paused: reached its spend cap';
 		if (corpus.processing_status === 'completed' || corpus.last_processed) {
 			if (corpus.last_processed) {
 				const date = new Date(corpus.last_processed);
@@ -107,6 +117,7 @@
 				aria-selected={isSelected}
 				onclick={() => selectCorpus(corpus)}
 				onkeydown={(e) => {
+					if (e.target !== e.currentTarget) return; // the delete button's own key press
 					if (e.key === 'Enter' || e.key === ' ') {
 						e.preventDefault();
 						selectCorpus(corpus);
@@ -159,6 +170,7 @@
 	inputPlaceholder="Enter a name for the new corpus"
 	inputValidation={validateCorpusName}
 	loading={creating}
+	busyLabel="Creating..."
 	errorMessage={createError}
 	onconfirm={handleCreate}
 	ondismiss={handleCreateDismiss}
@@ -174,6 +186,9 @@
 	confirmLabel="Delete Corpus"
 	dismissLabel="Keep Corpus"
 	variant="destructive"
+	loading={deleting}
+	busyLabel="Deleting..."
+	errorMessage={deleteError}
 	onconfirm={handleDeleteConfirm}
 	ondismiss={handleDeleteDismiss}
 />
@@ -301,5 +316,15 @@
 	.empty-list p {
 		font-size: 13px;
 		color: var(--text-dim);
+	}
+
+	@media (max-width: 700px) {
+		.corpus-sidebar {
+			width: 100%;
+			height: auto;
+			max-height: 35vh;
+			border-right: 0;
+			border-bottom: 4px solid var(--border);
+		}
 	}
 </style>

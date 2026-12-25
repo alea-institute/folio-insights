@@ -1,26 +1,36 @@
 <script lang="ts">
-	import { editorOpen, submitReview, selectedUnit } from '$lib/stores/review';
+	import { get } from 'svelte/store';
+	import { draftKey, drafts, dropDraft, editorOpen, selectedUnit, submitReview } from '$lib/stores/review';
 
-	let { unitId, initialText, corpus = 'default' }: { unitId: string; initialText: string; corpus?: string } = $props();
+	let { unitId, initialText, corpus }: { unitId: string; initialText: string; corpus: string } = $props();
 
-	let text = $state('');
+	let key = $derived(draftKey(corpus, unitId));
+	let text = $derived($drafts[key] ?? initialText);
 	let charCount = $derived(text.length);
 
-	// Sync text when initialText changes or editor opens
-	$effect(() => {
-		if ($editorOpen) {
-			text = initialText;
-		}
-	});
+	function handleInput(e: Event) {
+		const value = (e.currentTarget as HTMLTextAreaElement).value;
+		if (value === initialText) dropDraft(key);
+		else $drafts[key] = value;
+	}
 
 	async function save() {
-		await submitReview(unitId, 'edited', corpus, text);
-		$editorOpen = false;
+		const sent = { key, unitId, text };
+		if (!(await submitReview(unitId, 'edited', corpus, text))) return; // the draft stays
+		// The reviewer may have typed more, or opened another unit, while this was saved.
+		if ((get(drafts)[sent.key] ?? sent.text) !== sent.text) return;
+		dropDraft(sent.key);
+		if (get(selectedUnit)?.id === sent.unitId) editorOpen.set(false);
 	}
 
 	function discard() {
-		text = initialText;
+		dropDraft(key);
 		$editorOpen = false;
+	}
+
+	/** The reviewer asked to edit, so typing goes here at once. */
+	function focusOnOpen(node: HTMLTextAreaElement) {
+		node.focus();
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -38,7 +48,9 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="editor" role="group" aria-label="Inline editor" onkeydown={handleKeydown}>
 		<textarea
-			bind:value={text}
+			value={text}
+			oninput={handleInput}
+			use:focusOnOpen
 			class="editor-textarea"
 			aria-label="Edit knowledge unit text"
 			rows="4"

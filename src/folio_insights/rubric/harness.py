@@ -66,7 +66,8 @@ Judged-scores file (``--judged``)::
   -09 only) hold *grades*: integers 0, 1, 2 or 3 on the rubric scale (``3.0`` is
   accepted; ``0.3`` or ``2.5`` is invalid judged input, never rounded). ``per_unit``
   must cover exactly the artifact's units and ``per_chapter`` exactly its chapters;
-  ``score`` defaults to their mean.
+  the score is then the mean of the chapters' means. A ``score`` given next to grades must
+  agree with that mean to within 0.05; grades and a score that disagree are invalid.
 * Chapter IDs are the ``RubricUnit.chapter`` values, listed in the report as
   ``artifact.chapters``: a unit run's ``source_file`` per unit, a shard corpus's
   ``source_uri`` per shard.
@@ -78,7 +79,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +94,7 @@ from folio_insights.rubric.criteria import (
     RUBRIC_VERSION,
     SPECS,
     CriterionResult,
+    book_mean,
     compute_det,
 )
 from folio_insights.rubric.oracle import IriOracle
@@ -109,6 +111,8 @@ LLM_GATE_HALVES: Mapping[str, str] = {
     "RUB-EXTRACT-05": "the anchored passage supports the claim",
 }
 PENDING_LLM = "pending_llm"
+# How far a stated score may sit from its own grades' mean (it may have been rounded).
+SCORE_ROUNDING = 0.05
 BONUS_PER_GAP = 0.05
 BONUS_CAP = 0.10
 JUDGED_FORMAT = 1
@@ -128,6 +132,7 @@ class JudgedEntry:
     per_unit: Mapping[str, float] | None = None
     gate: str | None = None
     per_chapter: Mapping[str, float] | None = None
+    stated: float | None = None  # the file's own "score", when it gave one
 
 
 @dataclass(frozen=True)
@@ -201,8 +206,9 @@ def parse_judged(data: Any, *, where: str = "judged") -> JudgedScores:
                     )
                 per_chapter = _grades(value["per_chapter"], cid, "per_chapter", where)
             grades = per_unit if per_unit is not None else per_chapter
-            if "score" in value:
-                score = _number(value["score"], f"{where}: {cid}.score")
+            stated = _number(value["score"], f"{where}: {cid}.score") if "score" in value else None
+            if stated is not None:
+                score = stated
             elif grades is not None:
                 score = round(sum(grades.values()) / len(grades), 6)
             else:
@@ -213,7 +219,7 @@ def parse_judged(data: Any, *, where: str = "judged") -> JudgedScores:
             if gate is not None and gate not in ("pass", "fail"):
                 raise JudgedScoresError(f"{where}: {cid}.gate must be 'pass' or 'fail'")
             scores[cid] = JudgedEntry(score=score, per_unit=per_unit, gate=gate,
-                                      per_chapter=per_chapter)
+                                      per_chapter=per_chapter, stated=stated)
         else:
             scores[cid] = JudgedEntry(score=_number(value, f"{where}: {cid}"))
     bonus = data.get("bonus", {}) or {}
@@ -378,15 +384,33 @@ def _check_coverage(entry: JudgedEntry, cid: str, unit_ids: set[str],
             )
 
 
-def _combined_score(result: CriterionResult, entry: JudgedEntry) -> float | None:
+def _from_grades(artifact: RubricArtifact, entry: JudgedEntry, cid: str) -> JudgedEntry:
+    """``entry`` with the score its grades give; a stated score must agree with them."""
+    if entry.per_unit is not None:
+        value = book_mean(artifact, entry.per_unit)
+    elif entry.per_chapter is not None:
+        value = round(sum(entry.per_chapter.values()) / len(entry.per_chapter), 6)
+    else:
+        return entry
+    if entry.stated is not None and abs(entry.stated - value) > SCORE_ROUNDING:
+        raise JudgedScoresError(
+            f"{cid}: score {entry.stated:g} contradicts its grades, whose mean is {value:g}; "
+            "correct one or leave 'score' out"
+        )
+    return replace(entry, score=value)
+
+
+def _combined_score(
+    artifact: RubricArtifact, result: CriterionResult, entry: JudgedEntry,
+) -> float | None:
     """The lower of the [DET] and judged scores, at the finest granularity both share."""
     if result.score is None:
         return None
     if entry.per_unit is not None and result.per_unit:
-        values = [min(float(result.per_unit[uid]["score"]), grade)
-                  for uid, grade in entry.per_unit.items() if "score" in result.per_unit[uid]]
-        if len(values) == len(entry.per_unit):
-            return round(sum(values) / len(values), 6)
+        lower = {uid: min(float(result.per_unit[uid]["score"]), grade)
+                 for uid, grade in entry.per_unit.items() if "score" in result.per_unit[uid]}
+        if len(lower) == len(entry.per_unit):
+            return book_mean(artifact, lower)
     det_chapters = result.details.get("per_chapter") if result.details else None
     if entry.per_chapter is not None and det_chapters:
         values = [min(float(det_chapters[ch]["score"]), grade)
@@ -395,16 +419,20 @@ def _combined_score(result: CriterionResult, entry: JudgedEntry) -> float | None
     return min(result.score, entry.score)
 
 
-def _capped_mapping(entry: JudgedEntry, capped: set[str], n_units: int) -> tuple[float, str | None]:
+def _capped_mapping(
+    artifact: RubricArtifact, entry: JudgedEntry, capped: set[str],
+) -> tuple[float, str | None]:
     """A judged mapping score with RUB-EXTRACT-03's gate-soft cap applied."""
     if not capped:
         return entry.score, None
     if entry.per_unit is not None:
-        values = [min(v, 1.0) if uid in capped else v for uid, v in entry.per_unit.items()]
-        return round(sum(values) / len(values), 6), f"capped {len(capped)} unit(s) at 1 (per unit)"
-    k = len(capped)
-    value = ((n_units - k) * entry.score + k * min(entry.score, 1.0)) / n_units
-    return round(value, 6), f"capped {k}/{n_units} unit(s) at 1 (aggregate judged score)"
+        value = book_mean(artifact, {uid: min(v, 1.0) if uid in capped else v
+                                     for uid, v in entry.per_unit.items()})
+        return value, f"capped {len(capped)} unit(s) at 1 (per unit)"
+    share = book_mean(artifact, {u.id: float(u.id in capped) for u in artifact.units})
+    value = (1 - share) * entry.score + share * min(entry.score, 1.0)
+    return round(value, 6), (f"capped {len(capped)}/{len(artifact.units)} unit(s) at 1 "
+                             "(aggregate judged score)")
 
 
 def score(
@@ -420,6 +448,8 @@ def score(
     chapters = tuple(dict.fromkeys(u.chapter for u in artifact.units))
     for cid, entry in judged_scores.items():
         _check_coverage(entry, cid, unit_ids, set(chapters))
+    judged_scores = {cid: _from_grades(artifact, entry, cid)
+                     for cid, entry in judged_scores.items()}
 
     det = compute_det(artifact, oracle)
     iri = det["RUB-EXTRACT-03"]
@@ -444,7 +474,7 @@ def score(
             judged_gate = _judged_gate(entry) if entry is not None else None
             if entry is not None:
                 status = "computed+judged"
-                value = _combined_score(result, entry)
+                value = _combined_score(artifact, result, entry)
                 if spec.gate == "gate" and judged_gate == "fail":
                     gate = "fail"
                     notes.append("the judge failed the gate (an explicit fail or a unit at 0)")
@@ -467,7 +497,7 @@ def score(
             continue
         value = entry.score
         if spec.id in MAPPING_CRITERIA and capped:
-            value, note = _capped_mapping(entry, capped, len(artifact.units))
+            value, note = _capped_mapping(artifact, entry, capped)
             if note:
                 notes.append(note)
         gate = _judged_gate(entry) if spec.gate == "gate" else None

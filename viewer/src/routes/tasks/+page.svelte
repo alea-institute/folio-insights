@@ -18,7 +18,9 @@
 		flagFilter,
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
+	import { clearNotice, readableError, reportFailure } from '$lib/stores/notice';
 	import { createTask, bulkApproveTasks } from '$lib/api/client';
+	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TaskTreeNode } from '$lib/api/client';
 	import TaskTree from '$lib/components/TaskTree.svelte';
 	import TaskDetail from '$lib/components/TaskDetail.svelte';
@@ -37,26 +39,12 @@
 	let showDashboard = $state(false);
 	let showManualTaskDialog = $state(false);
 	let showExportDialog = $state(false);
+	let createError = $state('');
 	let shortcutsRef: KeyboardShortcuts | undefined = $state();
 
-	function hasApprovedInTree(nodes: TaskTreeNode[]): boolean {
-		for (const n of nodes) {
-			if (n.is_task && n.review_status === 'approved') return true;
-			if (n.children && hasApprovedInTree(n.children)) return true;
-		}
-		return false;
-	}
-
-	function collectTasks(nodes: TaskTreeNode[]): TaskTreeNode[] {
-		const result: TaskTreeNode[] = [];
-		for (const n of nodes) {
-			if (n.is_task) result.push(n);
-			if (n.children) result.push(...collectTasks(n.children));
-		}
-		return result;
-	}
-
-	let hasApprovedTasks = $derived(hasApprovedInTree($taskTreeData));
+	let hasApprovedTasks = $derived(
+		$taskTreeData.some((n) => n.is_task && n.review_status === 'approved')
+	);
 
 	const LEFT_MIN = 280;
 	const LEFT_MAX = 480;
@@ -111,19 +99,27 @@
 
 	async function handleCreateTask(label: string, parentTaskId: string | null, taskType: string) {
 		if (!corpusId) return;
-		const result = await createTask(corpusId, label, undefined, parentTaskId ?? undefined);
-		if (!('error' in result)) {
-			$taskAnnouncement = `Task "${label}" created.`;
-			showManualTaskDialog = false;
-			const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
-			await loadTaskTree(corpusId, mode);
+		const result = await createTask(
+			corpusId, label, undefined, parentTaskId ?? undefined, taskType === 'procedural'
+		);
+		if ('error' in result) {
+			createError = `Task not created. ${readableError(result.error)}`;
+			return;
 		}
+		createError = '';
+		$taskAnnouncement = `Task "${label}" created.`;
+		showManualTaskDialog = false;
+		const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
+		await loadTaskTree(corpusId, mode);
 	}
 
 	async function handleBulkApprove() {
 		if (!corpusId) return;
 		const result = await bulkApproveTasks(corpusId, undefined, 0.7);
-		if (!('error' in result)) {
+		if ('error' in result) {
+			reportFailure('Tasks not approved.', result.error);
+		} else {
+			clearNotice();
 			$taskAnnouncement = `${result.approved_count} high-confidence tasks approved.`;
 			const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
 			await loadTaskTree(corpusId, mode);
@@ -166,17 +162,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-		// Tab: cycle panes
-		if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-			e.preventDefault();
-			if (focusedPane === 'tree') focusedPane = 'detail';
-			else if (focusedPane === 'detail') focusedPane = 'evidence';
-			else focusedPane = 'tree';
-			return;
-		}
+		if (isTyping(e)) return;
 
 		// ?: toggle keyboard shortcuts
 		if (e.key === '?') {
@@ -187,22 +173,32 @@
 
 		// Escape: close modals/dashboard
 		if (e.key === 'Escape') {
+			shortcutsRef?.hide();
 			if (showExportDialog) { showExportDialog = false; return; }
 			if (showDashboard) { showDashboard = false; return; }
 			if (showManualTaskDialog) { showManualTaskDialog = false; return; }
 			return;
 		}
 
+		// Ctrl+F / Cmd+F: focus tree search
+		if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			document.querySelector<HTMLInputElement>('.filter-input')?.focus();
+			return;
+		}
+
+		if (isClaimed(e)) return;
+
 		// x: open export dialog
-		if (e.key === 'x' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-			if (corpusId && !showExportDialog && !showManualTaskDialog) {
+		if (e.key === 'x') {
+			if (corpusId) {
 				showExportDialog = true;
 			}
 			return;
 		}
 
 		// a/A: approve selected task
-		if (e.key === 'a' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'a') {
 			if ($selectedTaskId && corpusId) {
 				submitTaskReview(corpusId, $selectedTaskId, 'approved');
 			}
@@ -216,7 +212,7 @@
 		}
 
 		// r/R: reject selected task
-		if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'r' || e.key === 'R') {
 			if ($selectedTaskId && corpusId) {
 				submitTaskReview(corpusId, $selectedTaskId, 'rejected');
 			}
@@ -224,13 +220,13 @@
 		}
 
 		// e/E: open inline editor (placeholder, handled by TaskDetail)
-		if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'e' || e.key === 'E') {
 			// TaskDetail component handles inline editing internally
 			return;
 		}
 
 		// m/M: move mode (placeholder announcement)
-		if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'm' || e.key === 'M') {
 			if ($selectedTaskId) {
 				$taskAnnouncement = 'Move mode: click a task to move the selected task under it.';
 			}
@@ -238,7 +234,7 @@
 		}
 
 		// g/G: merge dialog (placeholder announcement)
-		if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'g' || e.key === 'G') {
 			if ($selectedTaskId) {
 				$taskAnnouncement = 'Merge mode: select a target task to merge into.';
 			}
@@ -257,14 +253,6 @@
 			return;
 		}
 
-		// Ctrl+F / Cmd+F: focus tree search
-		if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
-			e.preventDefault();
-			const searchInput = document.querySelector<HTMLInputElement>('.tree-search-input');
-			searchInput?.focus();
-			return;
-		}
-
 		// 1/2/3/4: confidence filter shortcuts
 		if (e.key === '1') { $confidenceBandFilter = 'all'; return; }
 		if (e.key === '2') { $confidenceBandFilter = 'high'; return; }
@@ -273,7 +261,7 @@
 	}
 
 	function navigateTask(direction: number) {
-		const nodes = collectTasks($taskTreeData);
+		const nodes = $taskTreeData.filter((n) => n.is_task);
 		if (nodes.length === 0) return;
 		const currentIdx = nodes.findIndex((n) => n.id === $selectedTaskId);
 		const nextIdx = Math.max(0, Math.min(nodes.length - 1, currentIdx + direction));
@@ -296,6 +284,7 @@
 		role="region"
 		aria-label="Task hierarchy tree"
 		onclick={() => (focusedPane = 'tree')}
+		onfocusin={() => (focusedPane = 'tree')}
 	>
 		<div class="tree-header">
 			<button
@@ -309,7 +298,7 @@
 				</svg>
 				Export
 			</button>
-			<button class="new-task-btn" onclick={() => (showManualTaskDialog = true)} aria-label="Create new task">
+			<button class="new-task-btn" onclick={() => { createError = ''; showManualTaskDialog = true; }} aria-label="Create new task">
 				<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2">
 					<path d="M6 1v10M1 6h10" />
 				</svg>
@@ -340,6 +329,7 @@
 			role="region"
 			aria-label="Task detail and knowledge units"
 			onclick={() => (focusedPane = 'detail')}
+			onfocusin={() => (focusedPane = 'detail')}
 		>
 			<TaskDetail />
 		</div>
@@ -363,6 +353,7 @@
 			role="region"
 			aria-label="Discovery evidence"
 			onclick={() => (focusedPane = 'evidence')}
+			onfocusin={() => (focusedPane = 'evidence')}
 		>
 			<DiscoveryEvidence />
 		</div>
@@ -378,6 +369,7 @@
 <ManualTaskDialog
 	open={showManualTaskDialog}
 	treeNodes={$taskTreeData}
+	errorMessage={createError}
 	oncreate={handleCreateTask}
 	ondismiss={() => (showManualTaskDialog = false)}
 />
@@ -529,5 +521,39 @@
 	.divider-v {
 		height: 4px;
 		cursor: row-resize;
+	}
+
+	/* Phone: one column that scrolls, each pane as wide as the screen. The panes' sizes are
+	   inline styles, set by dragging the dividers, so these need !important. */
+	@media (max-width: 700px) {
+		.three-pane {
+			flex-direction: column;
+			height: auto;
+			overflow: visible;
+		}
+
+		.pane-left {
+			width: 100% !important;
+			min-width: 0;
+			max-width: none;
+			height: 35vh;
+			border-right: 0;
+			border-bottom: 4px solid var(--border);
+		}
+
+		.pane-right {
+			flex: none;
+			overflow: visible;
+		}
+
+		.pane-detail,
+		.pane-evidence {
+			height: auto !important;
+			overflow: visible;
+		}
+
+		.divider {
+			display: none;
+		}
 	}
 </style>

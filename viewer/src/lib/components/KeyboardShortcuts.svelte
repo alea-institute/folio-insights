@@ -15,7 +15,7 @@
 		{ key: 'Escape', action: 'Close editor / dismiss modal', scope: 'Any' },
 		{ key: '?', action: 'Show keyboard shortcuts', scope: 'Any' },
 		{ key: '1 / 2 / 3 / 4', action: 'Switch confidence filter', scope: 'Any' },
-		{ key: 'Tab', action: 'Cycle focus between panes', scope: 'Any' },
+		{ key: 'Tab', action: 'Move to next control', scope: 'Any' },
 	];
 
 	const taskShortcuts = [

@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { selectedConcept } from '$lib/stores/tree';
 	import { units, selectedUnit, navigateUnit, loading } from '$lib/stores/review';
-	import { editorOpen } from '$lib/stores/review';
+	import { draftKey, drafts, editorOpen } from '$lib/stores/review';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
 	import ReviewControls from './ReviewControls.svelte';
 	import InlineEditor from './InlineEditor.svelte';
 	import LoadingSkeleton from './LoadingSkeleton.svelte';
 	import type { KnowledgeUnitResponse } from '$lib/api/client';
+
+	let { corpus }: { corpus: string } = $props();
 
 	const extractionPathColors: Record<string, string> = {
 		entity_ruler: 'var(--cyan)',
@@ -22,7 +24,10 @@
 		heading_context: 'Heading',
 	};
 
-	function selectUnit(unit: KnowledgeUnitResponse) {
+	/** Select a unit's card. Its own controls and editor handle their events themselves. */
+	function selectUnit(unit: KnowledgeUnitResponse, e: Event) {
+		if ((e.target as Element).closest('.unit-actions')) return;
+		if ($selectedUnit?.id === unit.id) return;
 		$selectedUnit = unit;
 		$editorOpen = false;
 	}
@@ -86,8 +91,9 @@
 					class:selected={isSelected}
 					role="listitem"
 					style:background={unitBg(unit.review_status)}
-					onclick={() => selectUnit(unit)}
-					onkeydown={(e) => { if (e.key === 'Enter') selectUnit(unit); }}
+					onclick={(e) => selectUnit(unit, e)}
+					onfocus={(e) => selectUnit(unit, e)}
+					onkeydown={(e) => { if (e.key === 'Enter') selectUnit(unit, e); }}
 					tabindex="0"
 				>
 					<!-- Status dot -->
@@ -96,7 +102,7 @@
 					<div class="unit-content">
 						<!-- Unit text -->
 						<p class="unit-text">
-							{#if unit.review_status === 'edited' && unit.edited_text}
+							{#if unit.edited_text}
 								{unit.edited_text}
 							{:else}
 								{unit.text}
@@ -120,12 +126,17 @@
 							{/each}
 
 							<ConfidenceBadge score={unit.confidence} />
+							{#if draftKey(corpus, unit.id) in $drafts}
+								<span class="unsaved">Unsaved edit</span>
+							{/if}
 						</div>
 
 						<!-- Review controls for selected unit -->
 						{#if isSelected}
-							<ReviewControls unitId={unit.id} />
-							<InlineEditor unitId={unit.id} initialText={unit.edited_text ?? unit.text} />
+							<div class="unit-actions">
+								<ReviewControls unitId={unit.id} {corpus} />
+								<InlineEditor unitId={unit.id} {corpus} initialText={unit.edited_text ?? unit.text} />
+							</div>
 						{/if}
 					</div>
 				</div>
@@ -254,6 +265,15 @@
 
 	.novelty {
 		color: var(--text-dim);
+	}
+
+	.unsaved {
+		color: var(--orange);
+		font-weight: 600;
+	}
+
+	.unit-actions {
+		cursor: default;
 	}
 
 	.path-badge {
