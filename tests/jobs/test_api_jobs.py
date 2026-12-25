@@ -278,6 +278,58 @@ async def test_force_while_a_job_is_active_is_an_explicit_conflict(client, isola
     assert registry.exists()  # nothing was cleared under the running job
 
 
+async def test_replayed_or_refused_force_keeps_the_manifest(client, isolated) -> None:
+    corpus = await _corpus(client)
+    manifest = isolated / corpus / f"corpus-{corpus}.json"
+    url = f"/api/v1/corpus/{corpus}/process?force=true"
+    headers = {"X-LLM-API-Key": KEY, "Idempotency-Key": "once"}
+    first = await client.post(url, headers=headers)
+    runtime = get_runtime()
+    lease = runtime.queue.lease(runtime.owner)
+    runtime.queue.complete(lease)
+    manifest.write_text("{}")  # what the finished job recorded
+
+    replay = await client.post(url, headers=headers)
+    assert replay.json()["duplicate"] and replay.json()["queue_job_id"] == first.json()["queue_job_id"]
+    assert manifest.exists()  # no new job runs, so nothing may be cleared
+
+    refused = await client.post(url, json={"llm_provider": "ollama"})
+    assert refused.status_code == 403 and manifest.exists()
+
+
+@pytest.mark.parametrize(("force", "resumed", "kept"), [
+    (True, False, False), (True, True, True), (False, False, True)],
+    ids=["force", "force-resumed", "plain"])
+async def test_forced_job_clears_the_manifest_once(
+    client, isolated, monkeypatch, force: bool, resumed: bool, kept: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from api.services.pipeline_runner import job_checkpoint_dir, run_extraction_job
+    from folio_insights.pipeline.orchestrator import PipelineOrchestrator
+
+    corpus = await _corpus(client)
+    manifest = isolated / corpus / f"corpus-{corpus}.json"
+    manifest.write_text("{}")
+    sub = await client.post(f"/api/v1/corpus/{corpus}/process", params={"force": force},
+                            headers={"X-LLM-API-Key": KEY})
+    job = get_runtime().queue.get(sub.json()["queue_job_id"])
+    if resumed:  # an earlier attempt already read every source
+        checkpoints = job_checkpoint_dir(isolated / corpus, job.id)
+        checkpoints.mkdir(parents=True)
+        (checkpoints / "ingestion.json").write_text("{}")
+    seen = []
+
+    async def run(self, *_a, **_k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        seen.append(manifest.exists())
+        return SimpleNamespace(units=[])
+
+    monkeypatch.setattr(PipelineOrchestrator, "run", run)
+    await run_extraction_job(SimpleNamespace(
+        job=job, payload=job.payload, report=lambda **_: None, checkpoint=lambda: None))
+    assert seen == [kept]
+
+
 async def test_concurrent_resupply_never_wipes_the_winners_key(client) -> None:
     """Review P2-7: a losing re-supply restores the store instead of dropping the key."""
     from api.services.job_manager import resupply_credentials
