@@ -103,6 +103,6 @@ for (const [status, reason] of [
 
 test('a refused upload is explained', async ({ page }, testInfo) => {
 	await open(page, '/upload', 'alpha.md', refuse(400, "File type '.exe' not supported"));
-	await page.locator('input[type=file]').first().setInputFiles(testInfo.file);
+	await page.locator('input[type=file]').first().setInputFiles(testInfo.file.replace(/[^/]+$/, 'fixtures/matter/notes.md'));
 	await expect(alert(page, "Files not uploaded. File type '.exe' not supported.")).toBeVisible();
 });
