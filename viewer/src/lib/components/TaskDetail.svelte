@@ -155,7 +155,9 @@
 				{:else}
 					<span class="type-badge type-categorical">CATEGORICAL</span>
 				{/if}
-				<ConfidenceBadge score={$taskDetail.confidence} />
+				{#if $taskDetail.confidence}
+					<ConfidenceBadge score={$taskDetail.confidence} />
+				{/if}
 			</div>
 		</div>
 

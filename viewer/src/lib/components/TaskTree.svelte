@@ -112,7 +112,6 @@
 				pathMember="path"
 				displayValueMember="label"
 				orderMember="sortOrder"
-				levelMember="depth"
 				searchValueMember="label"
 				shouldUseInternalSearchIndex={true}
 				bind:searchText={searchText}
@@ -143,9 +142,13 @@
 
 								<!-- Review indicator -->
 								<span class="review-indicator" aria-label="Review status: {d.review_status}">
-									{#if d.review_status === 'complete'}
+									{#if d.review_status === 'approved' || d.review_status === 'edited'}
 										<svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
 											<circle cx="4" cy="4" r="4" fill="var(--green)" />
+										</svg>
+									{:else if d.review_status === 'rejected'}
+										<svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+											<circle cx="4" cy="4" r="4" fill="var(--red)" />
 										</svg>
 									{:else if d.review_status === 'partial'}
 										<svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
