@@ -131,6 +131,8 @@
 
 	:global(.highlight) {
 		background: var(--highlight);
+		/* Browsers draw a <mark> in black, which vanishes on this background. */
+		color: inherit;
 		border-radius: 2px;
 		padding: 1px 2px;
 	}
