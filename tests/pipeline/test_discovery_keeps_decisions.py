@@ -212,3 +212,14 @@ async def test_a_parent_loop_is_broken_so_the_tree_still_shows_both_tasks(corpus
     corpus.extract(Leading="u1 u2", Leading__Motions="u3 u4")
     await corpus.discover()
     assert {t[0]: t[3] for t in corpus.tasks()} == {"Leading": "Motions", "Motions": None}
+
+
+async def test_a_heading_repeated_in_another_place_keeps_its_units(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    corpus.extract(Leading="u1", LEADING="u2", Motions="u3")
+    await corpus.discover()
+    assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1 u2"), ("Motions", "u3")]
+    corpus.edit("delete", corpus.ids()["Leading"], None, "Deleted task: Leading")
+    corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+    await corpus.discover()
+    assert [t[0] for t in corpus.tasks()] == ["Motions"]

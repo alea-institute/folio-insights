@@ -144,16 +144,17 @@ class HierarchyConstructionStage(DiscoveryStage):
         to the task it was merged into.
         """
         tasks: dict[str, DiscoveredTask] = {}
-        seen_labels: set[str] = set()
+        seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, list[str]]] = []
 
         for candidate in candidates:
             key = label_key(candidate.label)
-            if key in seen_labels:
+            if key in seen_labels:  # the same task, found under another heading or concept
+                passed_on.append((seen_labels[key], candidate.knowledge_unit_ids))
                 continue
-            seen_labels.add(key)
 
             task_id = prior.known.get(key) or task_id_for(corpus_name, key)
+            seen_labels[key] = prior.merge_target(task_id)
             if (target := prior.merge_target(task_id)) != task_id:
                 passed_on.append((target, candidate.knowledge_unit_ids))
                 continue
