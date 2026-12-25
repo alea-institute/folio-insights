@@ -308,7 +308,8 @@ def extract(
     "--resume/--no-resume",
     default=True,
     show_default=True,
-    help="Resume from last checkpoint.",
+    help="Resume from the last checkpoint and reuse a finished run whose units and approved "
+         "tasks are unchanged; --no-resume runs every stage again.",
 )
 @click.option(
     "--verbose", "-v",
@@ -395,6 +396,9 @@ def discover(
     contradiction_count = len(job.contradictions)
     orphan_count = len(job.orphan_unit_ids)
 
+    if orchestrator.reused:
+        click.echo("Nothing changed since the last run, so its results stand. "
+                   "Use --no-resume to run discovery again.")
     click.echo("--- Discovery Summary ---")
     click.echo(f"Tasks discovered:    {task_count}")
     click.echo(f"Contradictions found: {contradiction_count}")
