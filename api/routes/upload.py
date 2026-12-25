@@ -5,11 +5,13 @@ from __future__ import annotations
 import shutil
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from api.auth import WRITE_GUARD
+from folio_insights.atomic_write import replacing
 
 router = APIRouter(prefix="/api/v1", tags=["upload"], dependencies=WRITE_GUARD)
 
@@ -49,12 +51,18 @@ def _extract_zip_safely(zip_path: Path, target_dir: Path) -> list[dict]:
     """Extract a ZIP archive with path traversal protection.
 
     Returns list of {"filename": str, "size": int} for each extracted file.
-    Raises HTTPException(400) if any entry attempts path traversal.
+    Raises HTTPException(400) if any entry attempts path traversal or the archive is unreadable.
+    Every entry is checked first, so a rejected archive changes no source.
     """
     extracted: list[dict] = []
+    entries: list[tuple[zipfile.ZipInfo, Path]] = []
     target_resolved = target_dir.resolve()
 
-    with zipfile.ZipFile(zip_path, "r") as zf:
+    try:
+        archive = zipfile.ZipFile(zip_path, "r")
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Not a readable ZIP archive") from exc
+    with archive as zf:
         for info in zf.infolist():
             # Skip directories and macOS metadata
             if info.is_dir() or info.filename.startswith("__MACOSX"):
@@ -70,11 +78,22 @@ def _extract_zip_safely(zip_path: Path, target_dir: Path) -> list[dict]:
                     detail=f"Zip entry escapes target directory: {info.filename}",
                 )
 
+            entries.append((info, target))
+
+        try:
+            damaged = zf.testzip()
+        except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError) as exc:
+            # RuntimeError covers an encrypted entry and an unsupported compression method.
+            raise HTTPException(status_code=400, detail="Not a readable ZIP archive") from exc
+        if damaged is not None:
+            raise HTTPException(status_code=400, detail=f"Damaged ZIP entry: {damaged}")
+
+        for info, target in entries:
             # Ensure parent directory exists (for nested ZIP entries)
             target.parent.mkdir(parents=True, exist_ok=True)
 
             # Extract the file
-            with zf.open(info) as src, open(target, "wb") as dst:
+            with zf.open(info) as src, replacing(target, binary=True) as dst:
                 shutil.copyfileobj(src, dst)
 
             extracted.append({
@@ -120,6 +139,16 @@ async def upload_files(
             detail=f"Unsupported file format(s): {', '.join(rejected)}",
         )
 
+    # Multipart filenames are names, not caller-controlled paths. Check them all before writing.
+    for f in files:
+        filename = f.filename or "unnamed"
+        if Path(filename).suffix.lower() in _ARCHIVE_EXTENSIONS:
+            continue
+        if filename in {".", ".."} or "/" in filename or "\\" in filename:
+            raise HTTPException(status_code=400, detail="Invalid upload filename")
+        if not (sources / filename).resolve().is_relative_to(sources.resolve()):
+            raise HTTPException(status_code=400, detail="Upload escapes sources directory")
+
     uploaded: list[dict] = []
 
     for f in files:
@@ -138,13 +167,8 @@ async def upload_files(
             finally:
                 tmp_path.unlink(missing_ok=True)
         else:
-            # Multipart filenames are names, not caller-controlled paths.
-            if filename in {".", ".."} or "/" in filename or "\\" in filename:
-                raise HTTPException(status_code=400, detail="Invalid upload filename")
             dest = sources / filename
-            if not dest.resolve().is_relative_to(sources.resolve()):
-                raise HTTPException(status_code=400, detail="Upload escapes sources directory")
-            with open(dest, "wb") as out:
+            with replacing(dest, binary=True) as out:
                 shutil.copyfileobj(f.file, out)
             uploaded.append({
                 "filename": filename,

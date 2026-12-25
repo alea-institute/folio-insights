@@ -268,3 +268,76 @@ async def test_upload_rejects_symlink_destination(client: AsyncClient, configure
     )
     assert resp.status_code == 400
     assert outside.read_text() == 'original'
+
+
+# ---------------------------------------------------------------------------
+# A rejected or interrupted upload leaves the corpus's sources as they were
+# ---------------------------------------------------------------------------
+
+
+def _zip(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def _sources(root: Path, corpus_id: str) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (root / corpus_id / "sources").iterdir()}
+
+
+async def _upload(client: AsyncClient, corpus_id: str, *files: tuple[str, bytes]):
+    return await client.post(f"/api/v1/corpus/{corpus_id}/upload", files=[
+        ("files", (name, data, "application/octet-stream")) for name, data in files])
+
+
+@pytest.mark.parametrize("case", ["escape", "corrupt-entry", "not-a-zip"])
+async def test_rejected_zip_changes_no_source(
+    client: AsyncClient, configure_tmp_output: Path, case: str
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"))
+    archive = {
+        "escape": _zip({"a.md": b"replaced", "../../evil.md": b"x"}),
+        "corrupt-entry": _zip({"a.md": b"replaced", "b.md": b"PAYLOAD"}).replace(
+            b"PAYLOAD", b"DAMAGED", 1),
+        "not-a-zip": b"plain text",
+    }[case]
+
+    resp = await _upload(client, corpus_id, ("bundle.zip", archive))
+
+    assert resp.status_code == 400
+    assert _sources(configure_tmp_output, corpus_id) == {"a.md": b"original"}
+
+
+async def test_bad_filename_rejects_the_whole_request(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _create_corpus(client)
+    resp = await _upload(client, corpus_id, ("good.md", b"x"), ("..\\bad.md", b"x"))
+    assert resp.status_code == 400
+    assert _sources(configure_tmp_output, corpus_id) == {}
+
+
+@pytest.mark.parametrize("name", ["a.md", "bundle.zip"])
+async def test_interrupted_upload_keeps_the_previous_source(
+    client: AsyncClient, configure_tmp_output: Path, monkeypatch: pytest.MonkeyPatch, name: str
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"))
+    from api.routes import upload
+
+    real = upload.shutil.copyfileobj
+
+    def full_disk(src, dst, *args):
+        if "sources" in str(dst.name):
+            dst.write(b"orig")
+            raise OSError("disk full")
+        return real(src, dst, *args)
+
+    monkeypatch.setattr(upload.shutil, "copyfileobj", full_disk)
+    data = _zip({"a.md": b"replaced"}) if name.endswith(".zip") else b"replaced"
+    with pytest.raises(OSError):
+        await _upload(client, corpus_id, (name, data))
+    assert _sources(configure_tmp_output, corpus_id) == {"a.md": b"original"}
