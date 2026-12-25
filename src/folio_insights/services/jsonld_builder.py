@@ -91,10 +91,9 @@ class JSONLDBuilder:
         units_by_task: dict[str, list[dict]],
         iri_map: dict[str, str],
     ) -> list[dict]:
-        """Build JSON-LD chunks for all root tasks with subtasks inlined.
+        """Build one JSON-LD chunk per task, with its own units.
 
-        Only root tasks (no parent_task_id) become top-level chunks.
-        Child tasks are inlined as subtasks within their parent chunk.
+        A chunk also lists the task's direct subtasks by IRI and label.
 
         Args:
             tasks: Full list of task dicts.
@@ -102,21 +101,13 @@ class JSONLDBuilder:
             iri_map: Mapping from entity_id to IRI string.
 
         Returns:
-            List of JSON-LD dicts, one per root task.
+            List of JSON-LD dicts, one per task.
         """
-        # Build parent -> children map
-        children_map: dict[str | None, list[dict]] = {}
+        subtasks: dict[str | None, list[dict]] = {}
         for t in tasks:
-            parent = t.get("parent_task_id")
-            children_map.setdefault(parent, []).append(t)
-
-        root_tasks = children_map.get(None, [])
-        chunks: list[dict] = []
-
-        for root in root_tasks:
-            subtasks = children_map.get(root["id"], [])
-            units = units_by_task.get(root["id"], [])
-            chunk = self.build_task_chunk(root, units, subtasks, iri_map)
-            chunks.append(chunk)
-
-        return chunks
+            subtasks.setdefault(t.get("parent_task_id"), []).append(t)
+        return [
+            self.build_task_chunk(
+                t, units_by_task.get(t["id"], []), subtasks.get(t["id"], []), iri_map)
+            for t in tasks
+        ]
