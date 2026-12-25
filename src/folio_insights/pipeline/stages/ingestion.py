@@ -236,6 +236,19 @@ async def _ingest_wpd(file_path: Path, doctor_url: str) -> tuple[str, list[dict[
         tmp_path.unlink(missing_ok=True)
 
 
+def source_files(source_dir: Path, output_root: Path) -> list[Path]:
+    """The files a run reads: supported formats under ``source_dir``, less a nested output."""
+    return sorted(
+        f for f in source_dir.rglob("*")
+        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
+        and not (
+            output_root.is_relative_to(source_dir)
+            and output_root != source_dir
+            and f.is_relative_to(output_root)
+        )
+    )
+
+
 class IngestionStage(InsightsPipelineStage):
     """Walk source directory and ingest all supported file formats."""
 
@@ -268,15 +281,7 @@ class IngestionStage(InsightsPipelineStage):
         registry = CorpusRegistry.load(corpus_dir, job.corpus_name)
 
         # Collect all supported files
-        all_files = sorted(
-            f for f in source_dir.rglob("*")
-            if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
-            and not (
-                output_root.is_relative_to(source_dir)
-                and output_root != source_dir
-                and f.is_relative_to(output_root)
-            )
-        )
+        all_files = source_files(source_dir, output_root)
 
         # Validate paths before registry hashing, ingestion reads or copying.
         source_paths: dict[Path, Path] = {}

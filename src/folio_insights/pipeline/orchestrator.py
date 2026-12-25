@@ -16,6 +16,7 @@ runs can continue from the last completed stage.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import logging
@@ -61,6 +62,25 @@ async def notify_stage(progress: StageProgress | None, *args: Any) -> None:
     outcome = progress(*args)
     if inspect.isawaitable(outcome):
         await outcome
+
+
+#: ``job.metadata`` key in a checkpoint: which source files its run read. Checkpoints written
+#: before this key existed resume as they did then.
+SOURCES = "sources_sha256"
+
+
+def _sources_digest(source_dir: Path, output_root: Path) -> str:
+    """Identify the source files a run reads, by relative path and content."""
+    from folio_insights.pipeline.stages.ingestion import source_files
+
+    root = source_dir.resolve()
+    digest = hashlib.sha256()
+    for path in source_files(root, output_root):
+        with path.open("rb") as handle:
+            content = hashlib.file_digest(handle, "sha256").hexdigest()
+        digest.update(f"{path.relative_to(root).as_posix()}\0{content}\n".encode(
+            "utf-8", "surrogateescape"))
+    return digest.hexdigest()
 
 
 class PipelineCheckpoint:
@@ -263,6 +283,8 @@ class PipelineOrchestrator:
         if not corpus_dir.is_relative_to(output_root):
             raise ValueError("Corpus path is outside the output directory")
 
+        sources = _sources_digest(source_dir, output_root)
+
         # Create initial job
         job = InsightsJob(
             corpus_name=corpus_name,
@@ -287,6 +309,9 @@ class PipelineOrchestrator:
             # Check for existing checkpoint
             if resume and PipelineCheckpoint.has_checkpoint(stage_name, corpus_dir, checkpoint_dir):
                 restored = PipelineCheckpoint.load(stage_name, corpus_dir, checkpoint_dir)
+                if restored is not None and restored.metadata.get(SOURCES, sources) != sources:
+                    logger.info("Sources changed since checkpoint %s; will re-run", stage_name)
+                    restored = None
                 if restored is not None:
                     if stage_name in {"distiller", "knowledge_classifier", "folio_tagger",
                                       "deduplicator"}:
@@ -345,6 +370,7 @@ class PipelineOrchestrator:
                 logger.info("Corpus '%s' is up to date (%d units)", corpus_name, len(job.units))
                 return job
 
+            job.metadata[SOURCES] = sources
             # Save checkpoint (with the template identities used so far, for resumes)
             job.metadata["llm_templates"] = {
                 **(job.metadata.get("llm_templates") or {}),
@@ -353,6 +379,7 @@ class PipelineOrchestrator:
             PipelineCheckpoint.save(stage_name, job, corpus_dir, checkpoint_dir)
             await notify_stage(progress, "done", stage_name, index, total, job)
 
+        job.metadata.pop(SOURCES, None)
         merge_carried_units(job)  # a custom stage list may have no deduplicator
 
         # LLM accounting for the run report: per-task calls/tokens and the template hashes the
