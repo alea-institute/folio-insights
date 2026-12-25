@@ -130,7 +130,7 @@ markers = [
     "integration: tests requiring folio-enrich on disk",
     "gate3: Gate 3 worker image size test (requires docker + built worker image)",
     "gate4: Gate 4 SSR cold-page latency test (requires hyperfine + running servers)",
-    "gate5: Gate 5 bit-identical digest test (slow, requires docker + dagger)",
+    "gate5: Gate 5 bit-identical digest test (publishes images to a public registry; skipped unless GATE5_REQUIRED=1; slow, requires docker + dagger)",
     "worker_image: runs inside a built worker image (requires docker + a worker image)",
     "slow: Tests taking >30s (skipped from quick suite via -m 'not slow')",
     "polysemy_spike: Phase 1 polysemy-distinguo spike tests",

@@ -86,6 +86,11 @@ async def run_extraction_job(ctx: JobRunContext) -> dict[str, Any]:
     corpus_dir = output_dir / corpus_name
     checkpoints = job_checkpoint_dir(corpus_dir, ctx.job.id)
 
+    if payload.get("force") and not (checkpoints / "ingestion.json").exists():
+        # Not on a resume: ingestion already read every source, and never reads the registry again.
+        (corpus_dir / f"corpus-{corpus_name}.json").unlink(missing_ok=True)
+        logger.info("Cleared corpus registry for force re-processing: %s", corpus_name)
+
     settings = get_settings().model_copy(update={"output_dir": output_dir, "corpus_name": corpus_name})
     orchestrator = PipelineOrchestrator(settings)
     ctx.report(stage="pipeline", progress_pct=0,
