@@ -271,6 +271,33 @@ async def test_a_stray_unit_of_a_task_deleted_during_a_run_joins_no_other_task(
         assert set(job.orphan_unit_ids) == {"u1", "u2", "u9"}
 
 
+async def test_a_stray_unit_a_run_was_moving_stays_out_once_its_task_is_deleted(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stub model sends strays to the first task, so a new order moves u9 to Motions."""
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3", "": "u9"})
+    await corpus.discover()
+    assert corpus.tasks()[0] == ("Leading", "unreviewed", None, None, "u1 u2 u9")
+    corpus.decide("Motions", "approved")
+    corpus.extract(**{"Motions": "u3", "Leading": "u1 u2", "": "u9"})
+    ids = corpus.ids()
+
+    def delete_row() -> None:  # as the delete route leaves the rows
+        corpus.sql("INSERT INTO deleted_task_units (corpus_name, task_id, unit_id) "
+                   "SELECT corpus_name, task_id, unit_id FROM task_unit_links WHERE task_id = ?",
+                   ids["Leading"])
+        corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", ids["Leading"])
+        corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+        corpus.edit("delete", ids["Leading"], None, "Deleted task: Leading")
+
+    await discover_while(corpus, monkeypatch, delete_row)
+    for _ in range(2):
+        assert corpus.tasks() == [("Motions", "approved", None, None, "u3")]
+        assert corpus.sql("SELECT unit_id_a, unit_id_b FROM contradictions") == []
+        job = await corpus.discover()
+        assert set(job.orphan_unit_ids) == {"u1", "u2", "u9"}
+
+
 async def test_units_are_orphans_when_every_task_is_deleted(tmp_path: Path) -> None:
     corpus = Corpus(tmp_path)
     corpus.extract(**{"Leading": "u1", "": "u9"})

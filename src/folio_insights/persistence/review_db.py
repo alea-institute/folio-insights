@@ -273,6 +273,7 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.execute("BEGIN IMMEDIATE")
         parent_of_gone, merged = await _gone_tasks(db, corpus_name, job)
         links: dict[str, list[str]] = {}
+        refused: set[tuple[str, str]] = set()
         # No heading or cluster claims these: a link to one says only that the task was nearest.
         strays = set(job.task_hierarchy.orphan_unit_ids) if job.task_hierarchy else set()
 
@@ -319,6 +320,17 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                     await db.executemany(
                         "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
                         "VALUES (?, ?, ?)", [(corpus_name, task_id, uid) for uid in unit_ids])
+            # A delete made during the run also bars the strays the run gave to another task. A
+            # task that held one already keeps it.
+            barred = strays & {row[0] for row in await db.execute_fetchall(
+                "SELECT unit_id FROM deleted_task_units WHERE corpus_name = ?", (corpus_name,))}
+            held = {tuple(row) for row in await db.execute_fetchall(
+                "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ?",
+                (corpus_name,))}
+            refused = {(task_id, uid) for task_id, unit_ids in links.items()
+                       for uid in unit_ids if uid in barred} - held
+            links = {task_id: [uid for uid in unit_ids if (task_id, uid) not in refused]
+                     for task_id, unit_ids in links.items()}
             for task_id, unit_ids in links.items():
                 for uid in unit_ids:
                     await db.execute(
@@ -336,6 +348,8 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
 
         for c in job.contradictions:
             if (task_id := merged.get(c.task_id, c.task_id)) in parent_of_gone:
+                continue
+            if refused & {(task_id, c.unit_id_a), (task_id, c.unit_id_b)}:
                 continue
             await db.execute(
                 """
