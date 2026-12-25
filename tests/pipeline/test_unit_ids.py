@@ -93,3 +93,42 @@ def test_the_derived_id_is_the_same_in_every_process() -> None:
     run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                          env={**os.environ, "PYTHONHASHSEED": "7"})
     assert run.stdout.strip() == known == "a7c3d7dc-e8e9-5410-a847-3584a54bba5a"
+
+
+class _Tagger(_Sentences):
+    """Reports a failed call for every unit whose text is in ``failing``."""
+
+    failing: tuple[str, ...] = ()
+
+    async def execute(self, job: InsightsJob) -> InsightsJob:
+        job = await super().execute(job)
+        failed = [u.id for u in job.units if u.text in self.failing]
+        job.metadata["folio_tagger"] = {
+            "unit_failures": len(failed), "unit_failure_ids": failed,
+            "deterministic_iri_path": "active"}
+        job.metadata["llm_failures"] = {
+            "tagger.tag": {"attempted": len(job.units), "failed": len(failed), "unit_ids": failed}}
+        return job
+
+
+async def test_a_unit_that_now_succeeds_is_not_reported_as_failed(tmp_path: Path) -> None:
+    """A unit processed again gets its old ID back, but not its old failure."""
+    source = tmp_path / "src"
+    source.mkdir()
+    settings = Settings(_env_file=None, output_dir=tmp_path / "out", corpus_name="c")
+    tagger = _Tagger()
+
+    async def run(a: str, *failing: str) -> tuple[dict[str, str], dict]:
+        (source / "a.xml").write_text(f"<r>{a}</r>", encoding="utf-8")
+        tagger.failing = failing
+        await PipelineOrchestrator(settings, stages=[IngestionStage(settings), tagger]).run(source, "c")
+        output = json.loads((tmp_path / "out" / "c" / "extraction.json").read_text(encoding="utf-8"))
+        return ids(output["units"]), output["summary"]
+
+    (source / "b.xml").write_text("<r>Bee</r>", encoding="utf-8")  # unchanged, so carried forward
+    before, _ = await run("One. Two", "One", "Bee")
+    after, summary = await run("One. Three")
+
+    assert after["One"] == before["One"]
+    assert summary["folio_tagger"]["unit_failure_ids"] == [before["Bee"]]
+    assert summary["llm_failures"]["tagger.tag"]["unit_ids"] == [before["Bee"]]

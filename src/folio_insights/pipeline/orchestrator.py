@@ -382,6 +382,9 @@ class PipelineOrchestrator:
 
         job.metadata.pop(SOURCES, None)
         merge_carried_units(job)  # a custom stage list may have no deduplicator
+        # Taken before IDs settle: a unit processed again may get its old ID back, and then the
+        # earlier run's failures would look like its own.
+        carried_ids = {u.id for u in job.units}
         job = settle_unit_ids(job, previous_units(corpus_dir))
 
         # LLM accounting for the run report: per-task calls/tokens and the template hashes the
@@ -395,7 +398,7 @@ class PipelineOrchestrator:
         if (carried := job.metadata.pop(EVIDENCE, None)) is not None:
             evidence = merge_run_evidence(
                 job.metadata, carried["summary"], ran=carried["ran"],
-                carried_ids={u.id for u in job.units},
+                carried_ids=carried_ids,
             )
             for key in ("folio_tagger", "llm", "llm_failures", "b5_canary"):
                 job.metadata.pop(key, None)
