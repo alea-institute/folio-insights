@@ -16,10 +16,18 @@ import httpx
 
 from folio_insights.config import Settings, get_settings
 from folio_insights.models.corpus import CorpusDocument
+from folio_insights.pipeline.carry_forward import (
+    CARRIED,
+    EVIDENCE,
+    REPROCESS,
+    UNCHANGED,
+    PreviousExtraction,
+)
 from folio_insights.pipeline.stages.base import InsightsJob, InsightsPipelineStage
 from folio_insights.services.bridge.ingestion_bridge import IngestionBridge
 from folio_insights.services.bridge.mapper_bridge import MapperBridge
 from folio_insights.services.corpus_registry import CorpusRegistry
+from folio_insights.services.source_text import read_source_text
 
 logger = logging.getLogger(__name__)
 
@@ -80,8 +88,28 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             })
         current_block.clear()
 
-    for line in lines:
+    code_until = -1  # the line that closes the current code block
+    for number, line in enumerate(lines):
         stripped = line.strip()
+
+        # Code block: a "#" in it is a comment, not a heading. An unclosed fence is plain text,
+        # so it cannot hide the headings after it.
+        if number < code_until:
+            current_block.append(line.rstrip())
+            continue
+        if number == code_until:
+            _flush_block()
+            continue
+        fence = re.match(r"^(`{3,}|~{3,})[^`]*$", stripped)
+        if fence:
+            closing = re.compile(rf"^{fence[1][0]}{{{len(fence[1])},}}$")
+            end = next((i for i in range(number + 1, len(lines))
+                        if closing.match(lines[i].strip())), None)
+            if end is not None:
+                _flush_block()
+                in_list = False
+                code_until = end
+                continue
 
         # Heading detection
         heading_match = re.match(r"^(#{1,6})\s+(.+)$", stripped)
@@ -122,10 +150,10 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             in_list = False
             continue
 
-        # Regular text
+        # Regular text: straight after a list item, it is that item's next line.
         if in_list:
-            _flush_block()
-            in_list = False
+            elements[-1]["text"] += "\n" + stripped
+            continue
         current_block.append(stripped)
 
     _flush_block()
@@ -157,6 +185,43 @@ def _compute_hash(file_path: Path) -> str:
     return h.hexdigest()
 
 
+# Elements that hold their own block of text, in the vocabularies legal XML uses. Any other
+# element inside running text (a citation, emphasis, a defined term) is part of the sentence.
+_XML_BLOCKS = frozenset(
+    "article blockquote body caption chapter clause content dd div dl dt entry footnote h1 h2 h3 "
+    "h4 h5 h6 head heading item li list note ol p para paragraph part quote row sec section "
+    "subclause subparagraph subsection table tbody td text th thead title tr ul".split()
+)
+_XML_BREAKS = frozenset({"br", "lb", "pb", "tab"})
+
+
+def _is_prose(node: Any) -> bool:
+    """True if the element's text runs through its child elements, as in ``In <i>Roe</i>, we``."""
+    from lxml import etree
+
+    if any(isinstance(d.tag, str) and etree.QName(d.tag).localname.lower() in _XML_BLOCKS
+           for d in node.iterdescendants()):
+        return False
+    if any(child.tail and child.tail.strip() for child in node):
+        return True
+    # "See <cite>Roe</cite>" runs on; "Label<value>12</value>" does not.
+    lead = node.text or ""
+    return len(node) > 0 and bool(lead.strip()) and lead.rstrip(" ([\u201c\"\u2018'\u2014") != lead
+
+
+def _prose(node: Any) -> str:
+    """The element's text without its tags, comments, and line wrapping."""
+    from lxml import etree
+
+    parts = [node.text or ""]
+    for child in node:
+        if isinstance(child.tag, str):
+            parts.append(" " if etree.QName(child.tag).localname.lower() in _XML_BREAKS
+                         else _prose(child))
+        parts.append(child.tail or "")
+    return "".join(parts)
+
+
 def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
     """Ingest an XML file using lxml, preserving element hierarchy."""
     from lxml import etree
@@ -171,6 +236,18 @@ def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
         tag = etree.QName(node.tag).localname if isinstance(node.tag, str) else str(node.tag)
         current_path = path + [tag]
 
+        if _is_prose(node):
+            text = " ".join(_prose(node).split())
+            texts.append(text)
+            elements.append({
+                "text": text,
+                "element_type": "paragraph",
+                "section_path": list(current_path),
+                "page": None,
+                "level": depth,
+            })
+            return
+
         # Extract text from this node
         if node.text and node.text.strip():
             text = node.text.strip()
@@ -184,7 +261,8 @@ def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
             })
 
         for child in node:
-            _walk(child, current_path, depth + 1)
+            if isinstance(child.tag, str):  # a comment or an instruction is not text
+                _walk(child, current_path, depth + 1)
 
             # Tail text (text after a child element)
             if child.tail and child.tail.strip():
@@ -229,6 +307,26 @@ async def _ingest_wpd(file_path: Path, doctor_url: str) -> tuple[str, list[dict[
         tmp_path.unlink(missing_ok=True)
 
 
+def source_files(source_dir: Path, output_root: Path) -> list[Path]:
+    """The files a run reads: supported formats under ``source_dir``, less a nested output."""
+    return sorted(
+        f for f in source_dir.rglob("*")
+        if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
+        and not (
+            output_root.is_relative_to(source_dir)
+            and output_root != source_dir
+            and f.is_relative_to(output_root)
+        )
+    )
+
+
+def _name(file_path: Path, source_dir: Path) -> str:
+    """The source's name inside its folder. A name that is not UTF-8 is escaped: the output
+    is, and one such name must not lose the whole run."""
+    name = file_path.relative_to(source_dir).as_posix()
+    return name.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 class IngestionStage(InsightsPipelineStage):
     """Walk source directory and ingest all supported file formats."""
 
@@ -243,7 +341,7 @@ class IngestionStage(InsightsPipelineStage):
         """Ingest files from job.source_dir.
 
         For each supported file:
-        1. Check corpus_registry -- skip if already processed
+        1. Check corpus_registry -- carry its units forward if already processed
         2. Route to the appropriate ingestor
         3. Create CorpusDocument and store ingested data in job.metadata
         """
@@ -261,15 +359,7 @@ class IngestionStage(InsightsPipelineStage):
         registry = CorpusRegistry.load(corpus_dir, job.corpus_name)
 
         # Collect all supported files
-        all_files = sorted(
-            f for f in source_dir.rglob("*")
-            if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS
-            and not (
-                output_root.is_relative_to(source_dir)
-                and output_root != source_dir
-                and f.is_relative_to(output_root)
-            )
-        )
+        all_files = source_files(source_dir, output_root)
 
         # Validate paths before registry hashing, ingestion reads or copying.
         source_paths: dict[Path, Path] = {}
@@ -289,12 +379,30 @@ class IngestionStage(InsightsPipelineStage):
             source_paths[file_path] = destination
 
         # Hash original inputs while looking up their recorded output-relative paths.
-        new_files = [
-            f for f in all_files
-            if registry.needs_processing(
-                f, recorded_path=source_paths[f].relative_to(output_root).as_posix()
+        keys = {f: source_paths[f].relative_to(output_root).as_posix() for f in all_files}
+        previous = (
+            None if job.metadata.pop(REPROCESS, False)
+            else PreviousExtraction.load(corpus_dir, atomic=settings.atomic_extraction)
+        )
+        carried = set() if previous is None else previous.reusable(
+            keys[f] for f in all_files
+            if not registry.needs_processing(f, recorded_path=keys[f])
+        )
+        new_files = [f for f in all_files if keys[f] not in carried]
+
+        if carried:
+            job.documents.extend(
+                d for d in registry.manifest.documents if d.file_path in carried
             )
-        ]
+            units = [u for u in previous.units if u.source_file in carried]
+            if not new_files and len(job.documents) == len(registry.manifest.documents):
+                logger.info("No source changed in %s", source_dir)
+                job.units = units
+                job.metadata["ingested"] = {}
+                job.metadata[UNCHANGED] = True
+                return job
+            job.metadata[CARRIED] = [u.model_dump(mode="json") for u in units]
+            job.metadata[EVIDENCE] = {"summary": previous.summary}
 
         if not new_files:
             logger.info("No new files to process in %s", source_dir)
@@ -318,6 +426,9 @@ class IngestionStage(InsightsPipelineStage):
         )
         mapper_bridge = MapperBridge()
         ingested: dict[str, dict[str, Any]] = job.metadata.get("ingested", {})
+        # Sources that gave no text, and why. They stay out of the manifest, so the next run
+        # tries them again.
+        failed: dict[str, str] = {}
 
         for file_path in new_files:
             ext = file_path.suffix.lower()
@@ -339,10 +450,7 @@ class IngestionStage(InsightsPipelineStage):
                     if not elements:
                         if ext == ".md":
                             # Markdown is text on disk: re-read it to recover heading levels.
-                            raw_content = file_path.read_text(
-                                encoding="utf-8", errors="replace"
-                            )
-                            elements = _parse_markdown_elements(raw_content)
+                            elements = _parse_markdown_elements(read_source_text(file_path))
                         else:
                             # Use the text the bridge extracted, never the raw file: a binary
                             # container (.docx is a ZIP, .pdf) read as text yields container
@@ -376,9 +484,15 @@ class IngestionStage(InsightsPipelineStage):
                             "Skipping WPD file %s: DOCTOR_URL not configured",
                             file_path,
                         )
+                        failed[_name(file_path, source_dir)] = "WPD files need DOCTOR_URL, which is not set"
                         continue
                 else:
                     logger.warning("Skipping unsupported file: %s", file_path)
+                    continue
+
+                if not text.strip():
+                    logger.warning("No text could be read from %s, skipping", file_path)
+                    failed[_name(file_path, source_dir)] = "no text could be read"
                     continue
 
                 # Store ingested data
@@ -400,10 +514,13 @@ class IngestionStage(InsightsPipelineStage):
 
                 logger.info("Ingested: %s (%s, %d chars)", file_path.name, format_name, len(text))
 
-            except Exception:
+            except Exception as exc:
                 logger.exception("Failed to ingest %s, skipping", file_path)
+                failed[_name(file_path, source_dir)] = f"could not be read ({type(exc).__name__})"
 
         job.metadata["ingested"] = ingested
+        if failed:
+            job.metadata["failed_sources"] = failed
         job.metadata.setdefault("lineage", [])
         job.metadata["lineage"].append({
             "stage": "ingestion",

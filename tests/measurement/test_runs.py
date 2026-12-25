@@ -7,7 +7,7 @@ import unicodedata
 
 import pytest
 
-from folio_insights.measurement.annotations import AnnotationStore
+from folio_insights.measurement.annotations import AnnotationAuthor, AnnotationStore
 from folio_insights.measurement.gold import load_gold, load_ontology
 from folio_insights.measurement.judges import JudgeResult, JudgeSpan, JudgeVerdict, ProposedOmission
 from folio_insights.measurement.matching import MATCHER_POLICY, content_digest
@@ -276,6 +276,26 @@ async def test_new_source_omission_still_requires_gold_addition_adjudication(set
     assert all(a["judgment"]["omission"]["span"] == {"start": 0, "end": len(doc.source.text)}
                for a in additions)
     assert result.scores["readiness"] == "incomplete"
+
+
+class IncompleteCoverageJudge(FakeJudge):
+    """Says the candidate leaves something out, without saying where."""
+
+    def judge(self, packet, **kwargs):
+        result = super().judge(packet, **kwargs)
+        return result.model_copy(update={"judgments": tuple(
+            verdict.model_copy(update={"verdict": "wrong", "reason": "Several propositions are missing."})
+            if item.kind == "omission" else verdict
+            for item, verdict in zip(packet.items, result.judgments, strict=True))})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("judges", [("codex",), ("codex", "claude")])
+async def test_a_source_judged_incomplete_goes_to_adjudication(setup_run, judges):
+    result = await execute(setup_run, **{p: IncompleteCoverageJudge(p) for p in judges})
+    assert result.status == "adjudication"
+    found = [a for a in result.adjudication if "unlocated-omission" in a["reasons"]]
+    assert sorted(a["provider"] for a in found) == sorted(judges)
 
 
 @pytest.mark.asyncio
@@ -785,3 +805,29 @@ async def test_authored_semantic_edges_are_pinned_to_extraction_and_survive_judg
     second = await execute(setup_run, equivalences=edges)
     assert second.run_id == first.run_id and second.status == "complete"
     assert second.scores["micro"]["propositions"]["precision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_retired_split_scores_no_new_candidate_as_held_out(setup_run):
+    """Its annotations went to tuning, so a held-out score on it would flatter the candidate."""
+    suite, pins, *rest = setup_run
+    annotations = rest[2]
+
+    def on(partition, commit):
+        doc = suite.documents[0]
+        revision = f"{suite.gold_revision}-{partition}"
+        moved = suite.model_copy(update={"gold_revision": revision, "documents": (doc.model_copy(
+            update={"source": doc.source.model_copy(update={"partition": partition})}),)})
+        return moved, pins.model_copy(update={
+            "candidate_commit": commit * 40, "gold_revision": revision,
+            "gold_sha256": content_digest(moved.model_dump(mode="json"))}), *rest
+
+    first = await execute(on("held-out", "3"), split_id="split-1")
+    assert first.status == "complete"
+    await annotations.retire_split("split-1", reason="Exposed for tuning.",
+                                   author=AnnotationAuthor(kind="human", identity="operator"))
+    with pytest.raises(ValueError, match="split split-1 is retired"):
+        await execute(on("held-out", "9"), split_id="split-1")
+    # The score earned before retirement still reads, and a run that says "retired" still works.
+    assert await execute(on("held-out", "3"), split_id="split-1") == first
+    assert (await execute(on("retired", "9"), split_id="split-1")).status == "complete"
