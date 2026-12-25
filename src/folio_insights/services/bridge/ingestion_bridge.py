@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from folio_insights.services.bridge.folio_bridge import _ensure_folio_enrich_path
+from folio_insights.services.source_text import read_source_text
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class IngestionBridge:
                 raw_bytes = file_path.read_bytes()
                 content = base64.b64encode(raw_bytes).decode("ascii")
             else:
-                content = file_path.read_text(encoding="utf-8", errors="replace")
+                content = read_source_text(file_path)
 
             doc_input = DocumentInput(
                 content=content,

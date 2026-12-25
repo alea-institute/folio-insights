@@ -61,7 +61,7 @@
 	import LLMJobDialog from '$lib/components/LLMJobDialog.svelte';
 	import JobPausedPanel from '$lib/components/JobPausedPanel.svelte';
 
-	let files = $state<Array<{ filename: string; size_bytes: number; format: string; status: string }>>([]);
+	let files = $state<CorpusFile[]>([]);
 	let uploading = $state(false);
 	let activityExpanded = $state(false);
 	let navTimer: ReturnType<typeof setTimeout> | null = null;
@@ -168,12 +168,7 @@
 		const isNewest = filesLoad();
 		const result = await fetchCorpusFiles(corpusId);
 		if (isNewest() && !('error' in result)) {
-			files = result.map((f: CorpusFile) => ({
-				filename: f.filename,
-				size_bytes: f.size_bytes,
-				format: f.format,
-				status: 'pending',
-			}));
+			files = result;
 		}
 	}
 
