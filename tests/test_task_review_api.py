@@ -210,44 +210,6 @@ async def test_hierarchy_edit_move(
 
 
 # ---------------------------------------------------------------------------
-# Tests: Source authority
-# ---------------------------------------------------------------------------
-
-
-async def test_source_authority_upsert(
-    client: AsyncClient, configure_tmp_output: Path
-):
-    """PUT /corpus/{id}/source-authority creates and updates authority."""
-    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
-
-    # Create
-    resp = await client.put(
-        f"/api/v1/corpus/{corpus_id}/source-authority",
-        json={"source_file": "mauet.md", "authority_level": 9, "author": "Mauet"},
-    )
-    assert resp.status_code == 200
-    assert resp.json()["authority_level"] == 9
-
-    # List
-    list_resp = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
-    assert list_resp.status_code == 200
-    sources = list_resp.json()
-    assert len(sources) == 1
-    assert sources[0]["source_file"] == "mauet.md"
-
-    # Update
-    resp2 = await client.put(
-        f"/api/v1/corpus/{corpus_id}/source-authority",
-        json={"source_file": "mauet.md", "authority_level": 10, "author": "Mauet"},
-    )
-    assert resp2.json()["authority_level"] == 10
-
-    # Verify only one entry
-    list_resp2 = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
-    assert len(list_resp2.json()) == 1
-
-
-# ---------------------------------------------------------------------------
 # Tests: structure edits that would lose tasks or units
 # ---------------------------------------------------------------------------
 
@@ -314,3 +276,41 @@ async def test_deleting_a_task_moves_its_children_up(
     await _edit(client, corpus_id, "move", "task-c", "task-b")  # a > b > c
     assert (await client.delete(f"/api/v1/corpus/{corpus_id}/tasks/task-b")).status_code == 204
     assert await _tree(client, corpus_id) == {"task-a": (1, {"task-c": (0, {})})}
+
+
+# ---------------------------------------------------------------------------
+# Tests: Source authority
+# ---------------------------------------------------------------------------
+
+
+async def test_source_authority_upsert(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """PUT /corpus/{id}/source-authority creates and updates authority."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+
+    # Create
+    resp = await client.put(
+        f"/api/v1/corpus/{corpus_id}/source-authority",
+        json={"source_file": "mauet.md", "authority_level": 9, "author": "Mauet"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["authority_level"] == 9
+
+    # List
+    list_resp = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
+    assert list_resp.status_code == 200
+    sources = list_resp.json()
+    assert len(sources) == 1
+    assert sources[0]["source_file"] == "mauet.md"
+
+    # Update
+    resp2 = await client.put(
+        f"/api/v1/corpus/{corpus_id}/source-authority",
+        json={"source_file": "mauet.md", "authority_level": 10, "author": "Mauet"},
+    )
+    assert resp2.json()["authority_level"] == 10
+
+    # Verify only one entry
+    list_resp2 = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
+    assert len(list_resp2.json()) == 1
