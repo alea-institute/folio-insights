@@ -57,18 +57,20 @@ def test_normalizer_import():
     assert len(sentences) >= 2
 
 
+def test_settings_name_the_enrich_backend():
+    from folio_insights.config import get_settings
+
+    assert str(get_settings().folio_enrich_path).endswith("backend")
+
+
 @pytest.mark.integration
+@pytest.mark.usefixtures("folio_enrich")
 def test_settings_isolation():
     """Verify folio-insights settings do not conflict with folio-enrich settings.
 
     folio-enrich uses env_prefix FOLIO_ENRICH_ and folio-insights uses
     FOLIO_INSIGHTS_, so they should not interfere.
     """
-    from folio_insights.config import get_settings
-
-    settings = get_settings()
-    assert str(settings.folio_enrich_path).endswith("backend")
-
     # Importing folio-enrich's settings should work independently
     from folio_insights.services.bridge.folio_bridge import _ensure_folio_enrich_path
 
