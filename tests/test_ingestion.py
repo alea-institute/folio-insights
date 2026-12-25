@@ -162,6 +162,32 @@ async def test_skip_processed(tmp_path: Path):
     assert registry.needs_processing(file_path) is False
 
 
+def _markdown(raw: str) -> list[tuple[str, str]]:
+    from folio_insights.pipeline.stages.ingestion import _parse_markdown_elements
+
+    return [(e["element_type"], e["text"]) for e in _parse_markdown_elements(raw)]
+
+
+def test_markdown_list_item_keeps_its_wrapped_lines() -> None:
+    raw = "- Never ask why on\n  cross-examination.\n- Stop early.\n\nAfter the list."
+    assert _markdown(raw) == [
+        ("list_item", "Never ask why on\ncross-examination."),
+        ("list_item", "Stop early."),
+        ("paragraph", "After the list."),
+    ]
+    assert _markdown("1. Object at\nonce.\n# Next") == [("list_item", "Object at\nonce."), ("heading", "Next")]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~~"])
+def test_markdown_code_block_is_not_read_as_headings(fence: str) -> None:
+    raw = f"# Real\n{fence}sh\n# a comment\n- x\n\nrun\n{fence}\nAfter."
+    assert _markdown(raw) == [("heading", "Real"), ("paragraph", "# a comment\n- x\n\nrun"), ("paragraph", "After.")]
+
+
+def test_markdown_unclosed_fence_hides_nothing() -> None:
+    assert _markdown("```\ncode\n# Real")[-1] == ("heading", "Real")
+
+
 async def test_xml_ingestion(tmp_path: Path):
     """Create a simple XML file and verify text content is extracted."""
     xml_content = (
