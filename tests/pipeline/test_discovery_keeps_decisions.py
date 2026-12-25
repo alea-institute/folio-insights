@@ -223,3 +223,107 @@ async def test_a_heading_repeated_in_another_place_keeps_its_units(tmp_path: Pat
     corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
     await corpus.discover()
     assert [t[0] for t in corpus.tasks()] == ["Motions"]
+
+
+async def test_a_subsection_of_a_repeated_heading_joins_the_task_that_stays(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    corpus.extract(Leading="u1", LEADING="u2", LEADING__Tone="u3")
+    await corpus.discover()
+    assert {t[0]: t[3] for t in corpus.tasks()} == {"Leading": None, "Tone": "Leading"}
+    corpus.edit("delete", corpus.ids()["Leading"], None, "Deleted task: Leading")
+    corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+    await corpus.discover()
+    assert {t[0]: t[3] for t in corpus.tasks()} == {"Tone": None}
+
+
+@pytest.fixture()
+async def nested(tmp_path: Path) -> Corpus:
+    made = Corpus(tmp_path)
+    made.extract(Motions="u3 u4", Motions__Leading="u1 u2", Target="u7 u8")
+    await made.discover()
+    return made
+
+
+@pytest.mark.parametrize("status", ["rejected", "approved", "unreviewed"])
+async def test_a_subtask_keeps_its_parent_whatever_was_decided(nested: Corpus, status: str) -> None:
+    nested.decide("Leading", status)
+    for _ in range(2):
+        await nested.discover()
+        assert ("Leading", status, None, "Motions", "u1 u2") in nested.tasks()
+
+
+def merge(corpus: Corpus, source: str, target: str) -> None:
+    """As the hierarchy-edit route leaves the rows."""
+    ids = corpus.ids()
+    for table, column in (("task_unit_links", "task_id"), ("contradictions", "task_id"),
+                          ("task_decisions", "parent_task_id")):
+        corpus.sql(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", ids[target], ids[source])
+    corpus.sql("DELETE FROM task_decisions WHERE label = ?", source)
+    corpus.edit("merge", ids[source], ids[target])
+
+
+async def test_subtasks_of_a_merged_task_stay_under_the_target(nested: Corpus) -> None:
+    merge(nested, "Motions", "Target")
+    for _ in range(2):
+        await nested.discover()
+        assert {t[0]: t[3] for t in nested.tasks()} == {"Leading": "Target", "Target": None}
+
+
+async def discover_while(corpus: Corpus, monkeypatch: pytest.MonkeyPatch, edit) -> None:  # noqa: ANN001
+    """Run discovery; the reviewer makes ``edit`` after it has read the earlier decisions."""
+    original = _Disputes.execute
+
+    async def execute(self, job):  # noqa: ANN001, ANN202
+        edit()
+        return await original(self, job)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_Disputes, "execute", execute)
+        await corpus.discover()
+
+
+async def test_a_move_made_during_a_run_stays(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = corpus.ids()
+
+    def move() -> None:
+        corpus.sql("UPDATE task_decisions SET parent_task_id = ? WHERE label = 'Leading'",
+                   ids["Motions"])
+        corpus.edit("move", ids["Leading"], ids["Motions"])
+
+    await discover_while(corpus, monkeypatch, move)
+    assert ("Leading", "unreviewed", None, "Motions", "u1 u2") in corpus.tasks()
+
+
+async def test_a_delete_made_during_a_run_stays(
+    nested: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = nested.ids()
+
+    def delete() -> None:
+        nested.sql("DELETE FROM task_unit_links WHERE task_id = ?", ids["Motions"])
+        nested.sql("UPDATE task_decisions SET parent_task_id = NULL WHERE label = 'Leading'")
+        nested.sql("DELETE FROM task_decisions WHERE label = 'Motions'")
+        nested.edit("delete", ids["Motions"], None, "Deleted task: Motions")
+
+    await discover_while(nested, monkeypatch, delete)
+    for _ in range(2):
+        assert [t[:1] + t[3:] for t in nested.tasks()] == [
+            ("Leading", None, "u1 u2"), ("Target", None, "u7 u8")]
+        assert nested.sql("SELECT 1 FROM contradictions WHERE task_id = ?", ids["Motions"]) == []
+        assert nested.sql("SELECT 1 FROM task_unit_links WHERE task_id = ?", ids["Motions"]) == []
+        await nested.discover()
+
+
+async def test_a_merge_made_during_a_run_stays(
+    nested: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = nested.ids()
+    await discover_while(nested, monkeypatch, lambda: merge(nested, "Motions", "Target"))
+    for _ in range(2):
+        assert [t[:1] + t[3:] for t in nested.tasks()] == [
+            ("Leading", "Target", "u1 u2"), ("Target", None, "u3 u4 u7 u8")]
+        assert nested.sql("SELECT 1 FROM contradictions WHERE task_id = ?", ids["Motions"]) == []
+        assert nested.sql("SELECT 1 FROM task_unit_links WHERE task_id = ?", ids["Motions"]) == []
+        await nested.discover()
