@@ -4,11 +4,13 @@
 	let {
 		open,
 		treeNodes,
+		errorMessage = '',
 		oncreate,
 		ondismiss,
 	}: {
 		open: boolean;
 		treeNodes: TaskTreeNode[];
+		errorMessage?: string;
 		oncreate: (label: string, parentTaskId: string | null, taskType: string) => void;
 		ondismiss: () => void;
 	} = $props();
@@ -175,6 +177,10 @@
 					</button>
 				</div>
 			</div>
+
+			{#if errorMessage}
+				<p class="validation-msg" role="alert">{errorMessage}</p>
+			{/if}
 
 			<div class="dialog-actions">
 				<button class="btn btn-cancel" onclick={ondismiss}>

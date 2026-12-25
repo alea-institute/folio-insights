@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { bulkApprove } from '$lib/api/client';
 	import { treeData, selectedConcept, viewMode, confidenceFilter } from '$lib/stores/tree';
-	import { loadTree, loadUnits, selectedUnit, navigateUnit, submitReview, refreshStats, editorOpen, announcement } from '$lib/stores/review';
+	import { loadTree, loadUnits, selectedUnit, navigateUnit, submitReview, approveAllHigh, editorOpen, announcement } from '$lib/stores/review';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import FolioTree from '$lib/components/FolioTree.svelte';
 	import DetailView from '$lib/components/DetailView.svelte';
@@ -116,7 +115,7 @@
 		const unit = $selectedUnit;
 		if (e.key === 'A' && e.shiftKey) {
 			e.preventDefault();
-			handleBulkApprove();
+			approveAllHigh(corpusId);
 			return;
 		}
 
@@ -130,18 +129,6 @@
 		// Navigation
 		if (e.key === 'j' || e.key === 'ArrowDown') { navigateUnit('next'); return; }
 		if (e.key === 'k' || e.key === 'ArrowUp') { navigateUnit('prev'); return; }
-	}
-
-	async function handleBulkApprove() {
-		const result = await bulkApprove(corpusId, undefined, 0.8);
-		if (!('error' in result)) {
-			await refreshStats(corpusId);
-			const concept = $selectedConcept;
-			if (concept) {
-				const conf = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-				await loadUnits(corpusId, concept.iri, conf);
-			}
-		}
 	}
 
 	function selectConcept(node: TreeNode) {

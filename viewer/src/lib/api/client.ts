@@ -248,8 +248,12 @@ export async function createCorpusApi(name: string): Promise<CorpusInfo | { erro
 }
 
 export async function deleteCorpusApi(corpusId: string): Promise<void | { error: string }> {
-	const res = await apiFetch(`${API_BASE}/api/v1/corpora/${corpusId}`, { method: 'DELETE' });
-	if (!res.ok) return { error: `${res.status}: ${await res.text()}` };
+	try {
+		const res = await apiFetch(`${API_BASE}/api/v1/corpora/${corpusId}`, { method: 'DELETE' });
+		if (!res.ok) return { error: `${res.status}: ${await res.text()}` };
+	} catch (err) {
+		return { error: String(err) };
+	}
 }
 
 export async function fetchCorpusFiles(

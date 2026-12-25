@@ -69,7 +69,7 @@ test('an edit that could not be saved stays in the editor', async ({ page }) => 
 	await button(page, 'Edit').click();
 	await editor(page).fill('My edit');
 	await button(page, 'Save Edit').click();
-	await expect(page.getByText('Unit not saved. Try again.')).toBeAttached();
+	await expect(page.getByRole('alert')).toContainText('Edit not saved.');
 	await expect(editor(page)).toHaveValue('My edit');
 	await expect(page.locator('.unit-text')).toHaveText(['Text of A-1', 'Text of A-2']);
 

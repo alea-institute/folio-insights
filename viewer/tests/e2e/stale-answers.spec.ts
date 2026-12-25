@@ -89,8 +89,27 @@ test('a task decision saved after a corpus switch does not bring the old tasks b
 	await page.keyboard.press('a');
 	await expect.poll(() => writes(calls).length).toBe(1);
 	await pick(page, 'beta');
+	await expect(page.getByRole('treeitem')).toHaveText([/Task B1/]);
+	const read = calls.length;
 	await allAnswered(page);
 	await expect(page.getByRole('treeitem')).toHaveText([/Task B1/]);
+	expect(calls.slice(read).filter((c) => c.path.startsWith('/corpus/alpha/'))).toEqual([]);
+});
+
+test('Approve All answered after a corpus switch does not bring the old units back', async ({ page }) => {
+	const calls = await mockApi(page, ({ method, path, query }) => {
+		if (method === 'POST') return { json: { approved_count: 2, unit_ids: [] }, delay: SLOW };
+		if (path === '/tree') return { json: [concept(`${query.get('corpus')}-only`)] };
+	});
+	await page.goto('/review');
+	await expect(page.getByText('Text of alpha-only-1')).toBeAttached();
+	await page.keyboard.press('Shift+A');
+	await expect.poll(() => writes(calls).length).toBe(1);
+	await pick(page, 'beta');
+	await expect(page.getByText('Text of beta-only-1')).toBeAttached();
+	const read = calls.length;
+	await allAnswered(page);
+	expect(calls.slice(read).filter((c) => c.query.get('corpus') === 'alpha')).toEqual([]);
 });
 
 for (const status of [200, 500]) {

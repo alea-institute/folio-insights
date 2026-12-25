@@ -99,7 +99,7 @@ export function redact(text: string, secrets: Array<string | undefined | null>):
 }
 
 /** Pull a readable message out of a FastAPI error body (`detail` string or 422 list). */
-function detailText(body: string): string {
+export function detailText(body: string): string {
 	try {
 		const parsed = JSON.parse(body) as { detail?: unknown };
 		const detail = parsed?.detail;

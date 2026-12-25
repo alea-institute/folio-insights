@@ -5,6 +5,7 @@ import { writable, get } from 'svelte/store';
 import {
 	fetchTree,
 	fetchUnits,
+	bulkApprove,
 	reviewUnit as apiReviewUnit,
 	fetchStats,
 	type KnowledgeUnitResponse,
@@ -12,7 +13,8 @@ import {
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
 import { isSelected, onCorpusChange } from './corpus';
-import { selectedConcept, treeData } from './tree';
+import { clearNotice, reportFailure } from './notice';
+import { confidenceFilter, selectedConcept, treeData } from './tree';
 
 /** Knowledge units for the currently selected concept. */
 export const units = writable<KnowledgeUnitResponse[]>([]);
@@ -98,7 +100,7 @@ export async function loadUnits(
 
 /**
  * Submit a review decision and update the local store optimistically.
- * False when it was not saved; the unit then shows its earlier state again.
+ * False when it was not saved: the unit goes back to what it was and the page says why.
  */
 export async function submitReview(
 	unitId: string,
@@ -118,20 +120,42 @@ export async function submitReview(
 	);
 
 	const result = await apiReviewUnit(unitId, status, corpus, editedText, note);
-	const saved = !('error' in result);
+	if ('error' in result) {
+		if (before && isSelected(corpus)) units.update((list) => list.map((u) => (u.id === unitId ? before : u)));
+		reportFailure(status === 'edited' ? 'Edit not saved.' : 'Decision not saved.', result.error);
+		return false;
+	}
+	// Update with server response
+	if (isSelected(corpus)) {
+		units.update((list) => list.map((u) => (u.id === unitId ? result : u)));
+		selectedUnit.update((su) => (su?.id === unitId ? result : su));
+	}
+	clearNotice();
 
 	// Announce for screen readers
-	announcement.set(saved ? `Unit ${status}` : 'Unit not saved. Try again.');
-
-	const shown = saved ? result : before;
-	if (shown && isSelected(corpus)) {
-		units.update((list) => list.map((u) => (u.id === unitId ? shown : u)));
-		selectedUnit.update((su) => (su?.id === unitId ? shown : su));
-	}
+	announcement.set(`Unit ${status}`);
 
 	// Refresh stats
 	if (isSelected(corpus)) await refreshStats(corpus);
-	return saved;
+	return true;
+}
+
+/** Approve every high-confidence unit nobody has decided on, then show the result. */
+export async function approveAllHigh(corpus: string): Promise<void> {
+	const result = await bulkApprove(corpus, undefined, 0.8);
+	if ('error' in result) {
+		reportFailure('Units not approved.', result.error);
+		return;
+	}
+	clearNotice();
+	announcement.set(`${result.approved_count} units approved`);
+	if (!isSelected(corpus)) return;
+	await refreshStats(corpus);
+	const concept = get(selectedConcept);
+	if (concept) {
+		const band = get(confidenceFilter);
+		await loadUnits(corpus, concept.iri, band === 'all' ? undefined : band);
+	}
 }
 
 /**

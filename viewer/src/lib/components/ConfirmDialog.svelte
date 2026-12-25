@@ -12,6 +12,7 @@
 		inputPlaceholder = '',
 		inputValidation,
 		loading = false,
+		busyLabel = 'Working...',
 		errorMessage = '',
 		onconfirm,
 		ondismiss,
@@ -26,6 +27,7 @@
 		inputPlaceholder?: string;
 		inputValidation?: (value: string) => string | null;
 		loading?: boolean;
+		busyLabel?: string;
 		errorMessage?: string;
 		onconfirm: (value?: string) => void;
 		ondismiss: () => void;
@@ -175,7 +177,7 @@
 					onclick={handleConfirm}
 				>
 					{#if loading}
-						Creating...
+						{busyLabel}
 					{:else}
 						{confirmLabel}
 					{/if}
