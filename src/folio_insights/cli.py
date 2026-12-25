@@ -273,6 +273,10 @@ def extract(
 
     click.echo("--- Extraction Summary ---")
     click.echo(f"Files processed:  {len(job.documents)}")
+    if failed := job.metadata.get("failed_sources"):
+        click.echo(f"Files not read:   {len(failed)}", err=True)
+        for name, reason in failed.items():
+            click.echo(f"  {name}: {reason}", err=True)
     click.echo(f"Units extracted:  {len(job.units)}")
     click.echo(f"  High confidence:   {len(gated['high'])}")
     click.echo(f"  Medium confidence: {len(gated['medium'])}")

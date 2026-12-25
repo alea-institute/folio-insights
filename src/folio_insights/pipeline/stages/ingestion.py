@@ -249,6 +249,10 @@ def source_files(source_dir: Path, output_root: Path) -> list[Path]:
     )
 
 
+def _name(file_path: Path, source_dir: Path) -> str:
+    return file_path.relative_to(source_dir).as_posix()
+
+
 class IngestionStage(InsightsPipelineStage):
     """Walk source directory and ingest all supported file formats."""
 
@@ -348,6 +352,9 @@ class IngestionStage(InsightsPipelineStage):
         )
         mapper_bridge = MapperBridge()
         ingested: dict[str, dict[str, Any]] = job.metadata.get("ingested", {})
+        # Sources that gave no text, and why. They stay out of the manifest, so the next run
+        # tries them again.
+        failed: dict[str, str] = {}
 
         for file_path in new_files:
             ext = file_path.suffix.lower()
@@ -406,9 +413,15 @@ class IngestionStage(InsightsPipelineStage):
                             "Skipping WPD file %s: DOCTOR_URL not configured",
                             file_path,
                         )
+                        failed[_name(file_path, source_dir)] = "WPD files need DOCTOR_URL, which is not set"
                         continue
                 else:
                     logger.warning("Skipping unsupported file: %s", file_path)
+                    continue
+
+                if not text.strip():
+                    logger.warning("No text could be read from %s, skipping", file_path)
+                    failed[_name(file_path, source_dir)] = "no text could be read"
                     continue
 
                 # Store ingested data
@@ -430,10 +443,13 @@ class IngestionStage(InsightsPipelineStage):
 
                 logger.info("Ingested: %s (%s, %d chars)", file_path.name, format_name, len(text))
 
-            except Exception:
+            except Exception as exc:
                 logger.exception("Failed to ingest %s, skipping", file_path)
+                failed[_name(file_path, source_dir)] = f"could not be read ({type(exc).__name__})"
 
         job.metadata["ingested"] = ingested
+        if failed:
+            job.metadata["failed_sources"] = failed
         job.metadata.setdefault("lineage", [])
         job.metadata["lineage"].append({
             "stage": "ingestion",

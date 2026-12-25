@@ -134,6 +134,10 @@ class MapperBridge:
         import csv
 
         ext = file_path.suffix.lower()
+        if ext not in {".csv", ".tsv"}:
+            # A workbook is a ZIP; its bytes are not rows.
+            logger.warning("Reading %s needs folio-mapper, which is unavailable", file_path)
+            return []
         delimiter = "\t" if ext == ".tsv" else ","
 
         items: list[dict[str, Any]] = []
@@ -145,6 +149,8 @@ class MapperBridge:
                     if text:
                         items.append({"text": text, "index": i})
         except Exception:
+            # Rows read before the error would pass for the whole file.
             logger.exception("Fallback tabular parse failed for %s", file_path)
+            return []
 
         return items
