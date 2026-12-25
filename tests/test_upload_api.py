@@ -268,3 +268,161 @@ async def test_upload_rejects_symlink_destination(client: AsyncClient, configure
     )
     assert resp.status_code == 400
     assert outside.read_text() == 'original'
+
+
+# ---------------------------------------------------------------------------
+# A rejected or interrupted upload leaves the corpus's sources as they were
+# ---------------------------------------------------------------------------
+
+
+def _zip(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def _sources(root: Path, corpus_id: str) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (root / corpus_id / "sources").iterdir()}
+
+
+async def _upload(client: AsyncClient, corpus_id: str, *files: tuple[str, bytes]):
+    return await client.post(f"/api/v1/corpus/{corpus_id}/upload", files=[
+        ("files", (name, data, "application/octet-stream")) for name, data in files])
+
+
+@pytest.mark.parametrize("case", ["escape", "corrupt-entry", "not-a-zip"])
+async def test_rejected_zip_changes_no_source(
+    client: AsyncClient, configure_tmp_output: Path, case: str
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"))
+    archive = {
+        "escape": _zip({"a.md": b"replaced", "../../evil.md": b"x"}),
+        "corrupt-entry": _zip({"a.md": b"replaced", "b.md": b"PAYLOAD"}).replace(
+            b"PAYLOAD", b"DAMAGED", 1),
+        "not-a-zip": b"plain text",
+    }[case]
+
+    resp = await _upload(client, corpus_id, ("bundle.zip", archive))
+
+    assert resp.status_code == 400
+    assert _sources(configure_tmp_output, corpus_id) == {"a.md": b"original"}
+
+
+async def test_bad_filename_rejects_the_whole_request(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _create_corpus(client)
+    resp = await _upload(client, corpus_id, ("good.md", b"x"), ("..\\bad.md", b"x"))
+    assert resp.status_code == 400
+    assert _sources(configure_tmp_output, corpus_id) == {}
+
+
+@pytest.mark.parametrize("name", ["a.md", "bundle.zip"])
+async def test_interrupted_upload_keeps_the_previous_source(
+    client: AsyncClient, configure_tmp_output: Path, monkeypatch: pytest.MonkeyPatch, name: str
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"))
+    from api.routes import upload
+
+    real = upload.shutil.copyfileobj
+
+    def full_disk(src, dst, *args):
+        if "sources" in str(dst.name):
+            dst.write(b"orig")
+            raise OSError("disk full")
+        return real(src, dst, *args)
+
+    monkeypatch.setattr(upload.shutil, "copyfileobj", full_disk)
+    data = _zip({"a.md": b"replaced"}) if name.endswith(".zip") else b"replaced"
+    with pytest.raises(OSError):
+        await _upload(client, corpus_id, (name, data))
+    assert _sources(configure_tmp_output, corpus_id) == {"a.md": b"original"}
+
+
+def _tree(root: Path, corpus_id: str) -> dict[str, bytes]:
+    sources = root / corpus_id / "sources"
+    return {str(p.relative_to(sources)): p.read_bytes() for p in sources.rglob("*") if p.is_file()}
+
+
+def _damaged(compression: int) -> bytes:
+    """An archive whose directory is fine but whose one compressed entry is not."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression) as zf:
+        zf.writestr("b.md", bytes(range(256)) * 40)
+        info = zf.infolist()[0]
+    raw = bytearray(buf.getvalue())
+    start = 30 + len(info.filename)
+    for i in range(start + 9, start + info.compress_size):
+        raw[i] ^= 0xFF
+    return bytes(raw)
+
+
+@pytest.mark.parametrize("bad", ["escape", "corrupt-entry", "not-a-zip"])
+@pytest.mark.parametrize("first", ["a.md", "good.zip"])
+async def test_bad_archive_rejects_the_files_before_it(
+    client: AsyncClient, configure_tmp_output: Path, first: str, bad: str
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"))
+    good = b"replaced" if first == "a.md" else _zip({"a.md": b"replaced"})
+    archive = {
+        "escape": _zip({"../../evil.md": b"x"}),
+        "corrupt-entry": _zip({"b.md": b"PAYLOAD"}).replace(b"PAYLOAD", b"DAMAGED", 1),
+        "not-a-zip": b"plain text",
+    }[bad]
+
+    resp = await _upload(client, corpus_id, (first, good), ("bad.zip", archive))
+
+    assert resp.status_code == 400
+    assert _tree(configure_tmp_output, corpus_id) == {"a.md": b"original"}
+
+
+@pytest.mark.parametrize("compression", [
+    zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+async def test_damaged_compressed_entry_is_a_bad_request(
+    client: AsyncClient, configure_tmp_output: Path, compression: int
+):
+    corpus_id = await _create_corpus(client)
+    resp = await _upload(client, corpus_id, ("bad.zip", _damaged(compression)))
+    assert resp.status_code == 400
+    assert _tree(configure_tmp_output, corpus_id) == {}
+
+
+@pytest.mark.parametrize("entries", [
+    {"a.md": b"new", "d": b"a folder is here"},
+    {"a.md": b"new", "a.md/x.md": b"a file is here"},
+    {"a.md": b"new", "p.md": b"file", "p.md/x.md": b"and folder"},
+    {"a.md": b"new", "p.md/x.md": b"folder", "p.md": b"and file"},
+    {"a.md": b"new", "n" * 300 + ".md": b"name too long"},
+], ids=["over-folder", "under-file", "file-then-folder", "folder-then-file", "long-name"])
+async def test_entry_that_cannot_be_stored_changes_no_source(
+    client: AsyncClient, configure_tmp_output: Path, entries: dict[str, bytes]
+):
+    corpus_id = await _create_corpus(client)
+    await _upload(client, corpus_id, ("a.md", b"original"), ("s.zip", _zip({"d/i.md": b"i"})))
+    before = _tree(configure_tmp_output, corpus_id)
+
+    resp = await _upload(client, corpus_id, ("bad.zip", _zip(entries)))
+
+    assert resp.status_code == 400 and "Cannot store a file at" in resp.json()["detail"]
+    assert _tree(configure_tmp_output, corpus_id) == before
+
+
+async def test_longest_file_name_still_uploads(client: AsyncClient, configure_tmp_output: Path):
+    corpus_id = await _create_corpus(client)
+    name = "a" * 252 + ".md"  # 255 bytes, the usual file-system limit
+    resp = await _upload(client, corpus_id, (name, b"x"), ("b.zip", _zip({f"d/{name}": b"y"})))
+    assert resp.status_code == 200
+    assert _tree(configure_tmp_output, corpus_id) == {name: b"x", f"d/{name}": b"y"}
+
+
+async def test_last_file_of_a_repeated_name_wins(client: AsyncClient, configure_tmp_output: Path):
+    corpus_id = await _create_corpus(client)
+    resp = await _upload(
+        client, corpus_id, ("a.md", b"1"), ("b.zip", _zip({"a.md": b"2"})), ("a.md", b"3"))
+    assert resp.status_code == 200 and resp.json()["count"] == 3
+    assert _tree(configure_tmp_output, corpus_id) == {"a.md": b"3"}
