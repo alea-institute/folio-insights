@@ -482,7 +482,11 @@ def export(
     import json as _json
     import sqlite3
 
-    from folio_insights.services.unit_decisions import UNIT_DECISIONS_SQL, apply_unit_decisions
+    from folio_insights.services.unit_decisions import (
+        APPROVED_TASK_STATUSES,
+        UNIT_DECISIONS_SQL,
+        apply_unit_decisions,
+    )
 
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
@@ -490,9 +494,9 @@ def export(
     # Load tasks
     if approved_only:
         task_rows = conn.execute(
-            "SELECT * FROM task_decisions WHERE corpus_name = ? AND status = 'approved' "
+            "SELECT * FROM task_decisions WHERE corpus_name = ? AND status IN (?, ?) "
             "ORDER BY canonical_order, label",
-            (corpus_name,),
+            (corpus_name, *APPROVED_TASK_STATUSES),
         ).fetchall()
     else:
         task_rows = conn.execute(

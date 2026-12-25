@@ -55,6 +55,18 @@ test('Enter creates one task, of the chosen type; on Cancel it creates none', as
 	expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ label: 'Depositions', is_procedural: true });
 });
 
+for (const status of ['approved', 'edited', 'rejected']) {
+	test(`a corpus whose only decided task is ${status} ${status === 'rejected' ? 'has nothing to export' : 'can be exported'}`, async ({ page }) => {
+		await mockApi(page, ({ path }) => path.endsWith('/tasks/tree')
+			? { json: [task('T1', { children: [task('T1a', { parent_id: 'T1', depth: 1, review_status: status })] })] } : undefined);
+		await page.goto('/tasks');
+		await page.getByRole('treeitem').first().waitFor();
+		await page.getByRole('button', { name: 'Export' }).first().click();
+		await expect(page.getByRole('heading', { name: 'No approved tasks' })).toHaveCount(status === 'rejected' ? 1 : 0);
+		await expect(page.getByRole('checkbox', { name: /Turtle/ })).toHaveCount(status === 'rejected' ? 0 : 1);
+	});
+}
+
 test('Enter on the export dialog\'s close button exports nothing', async ({ page }) => {
 	const calls = await mockApi(page, ({ path }) => path.endsWith('/tasks/tree')
 		? { json: [task('T1', { review_status: 'approved' })] } : undefined);

@@ -689,9 +689,13 @@ class TestJSONLDBuilder:
         chunks = builder.build_all_chunks(
             SAMPLE_TASKS, SAMPLE_UNITS_BY_TASK, SAMPLE_IRI_MAP
         )
-        # Only root tasks (no parent) become top-level chunks
-        root_tasks = [t for t in SAMPLE_TASKS if t["parent_task_id"] is None]
-        assert len(chunks) == len(root_tasks)
+        # One chunk per task, subtasks too, each with its own units
+        assert [
+            (c["rdfs:label"], [u["skos:note"] for u in c["fi:units"]]) for c in chunks
+        ] == [
+            (t["label"], [u["text"] for u in SAMPLE_UNITS_BY_TASK.get(t["id"], [])])
+            for t in SAMPLE_TASKS
+        ]
 
 
 # =========================================================================== #
