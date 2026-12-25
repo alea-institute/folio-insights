@@ -501,3 +501,43 @@ def test_confidence_filter(client: TestClient):
     low_units = resp_low.json()
     assert len(low_units) == 1
     assert low_units[0]["id"] == "unit-004"
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+def test_a_later_decision_keeps_the_reviewers_edit(client: TestClient, status: str):
+    """Approving an edited unit approves the edit; it must not erase the only copy of it."""
+    for body in ({"status": "edited", "edited_text": "Better text."}, {"status": status}):
+        resp = client.post("/api/v1/units/unit-001/review", params={"corpus": "default"}, json=body)
+    assert resp.json()["review_status"] == status
+    assert resp.json()["edited_text"] == "Better text."
+
+    resp = client.post("/api/v1/units/unit-001/review", params={"corpus": "default"},
+                       json={"status": "edited", "edited_text": "Best text."})
+    assert resp.json()["edited_text"] == "Best text."
+
+
+def test_approving_by_confidence_leaves_decided_units_alone(client: TestClient):
+    """Shift+A approves what nobody has judged; it must not overturn a rejection or an edit."""
+    params = {"corpus": "default"}
+    client.post("/api/v1/units/unit-001/review", params=params,
+                json={"status": "rejected", "note": "Wrong rule."})
+    resp = client.post("/api/v1/units/bulk-approve", params=params, json={"confidence_min": 0.3})
+    assert resp.json()["approved_count"] == 3
+    assert "unit-001" not in resp.json()["unit_ids"]
+    units = {u["id"]: u for u in client.get("/api/v1/units", params=params).json()}
+    assert (units["unit-001"]["review_status"], units["unit-001"]["reviewer_note"]) == (
+        "rejected", "Wrong rule.")
+
+    # Again: nothing is left to approve. Named units are the reviewer's own choice.
+    resp = client.post("/api/v1/units/bulk-approve", params=params, json={"confidence_min": 0.3})
+    assert (resp.json()["approved_count"], resp.json()["unit_ids"]) == (0, [])
+    resp = client.post("/api/v1/units/bulk-approve", params=params, json={"unit_ids": ["unit-001"]})
+    assert resp.json()["approved_count"] == 1
+
+
+def test_bulk_approve_counts_only_units_that_exist(client: TestClient):
+    params = {"corpus": "default"}
+    resp = client.post("/api/v1/units/bulk-approve", params=params,
+                       json={"unit_ids": ["unit-001", "no-such-unit"]})
+    assert (resp.json()["approved_count"], resp.json()["unit_ids"]) == (1, ["unit-001"])
+    assert client.get("/api/v1/review/stats", params=params).json()["approved"] == 1

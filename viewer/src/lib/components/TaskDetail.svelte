@@ -235,7 +235,7 @@
 										<div class="status-dot" style:background={statusDotColor(unit.review_status)}></div>
 										<div class="unit-content">
 											<p class="unit-text">
-												{#if unit.review_status === 'edited' && unit.edited_text}
+												{#if unit.edited_text}
 													{unit.edited_text}
 												{:else}
 													{unit.text}

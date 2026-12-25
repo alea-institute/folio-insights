@@ -12,7 +12,7 @@ import {
 	type ReviewStats,
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
-import { onCorpusChange } from './corpus';
+import { isSelected, onCorpusChange } from './corpus';
 import { clearNotice, reportFailure } from './notice';
 import { confidenceFilter, selectedConcept, treeData } from './tree';
 
@@ -121,20 +121,22 @@ export async function submitReview(
 
 	const result = await apiReviewUnit(unitId, status, corpus, editedText, note);
 	if ('error' in result) {
-		if (before) units.update((list) => list.map((u) => (u.id === unitId ? before : u)));
+		if (before && isSelected(corpus)) units.update((list) => list.map((u) => (u.id === unitId ? before : u)));
 		reportFailure(status === 'edited' ? 'Edit not saved.' : 'Decision not saved.', result.error);
 		return false;
 	}
 	// Update with server response
-	units.update((list) => list.map((u) => (u.id === unitId ? result : u)));
-	selectedUnit.update((su) => (su?.id === unitId ? result : su));
+	if (isSelected(corpus)) {
+		units.update((list) => list.map((u) => (u.id === unitId ? result : u)));
+		selectedUnit.update((su) => (su?.id === unitId ? result : su));
+	}
 	clearNotice();
 
 	// Announce for screen readers
 	announcement.set(`Unit ${status}`);
 
 	// Refresh stats
-	await refreshStats(corpus);
+	if (isSelected(corpus)) await refreshStats(corpus);
 	return true;
 }
 
@@ -149,6 +151,7 @@ export async function approveAllHigh(corpus: string): Promise<void> {
 	}
 	clearNotice();
 	announcement.set(unitsApproved(result.approved_count));
+	if (!isSelected(corpus)) return;
 	await refreshStats(corpus);
 	const concept = get(selectedConcept);
 	if (concept) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { draftKey, drafts, dropDraft, editorOpen, submitReview } from '$lib/stores/review';
+	import { get } from 'svelte/store';
+	import { draftKey, drafts, dropDraft, editorOpen, selectedUnit, submitReview } from '$lib/stores/review';
 
 	let { unitId, initialText, corpus }: { unitId: string; initialText: string; corpus: string } = $props();
 
@@ -14,10 +15,12 @@
 	}
 
 	async function save() {
-		const saved = key;
-		if (!(await submitReview(unitId, 'edited', corpus, text))) return;
-		dropDraft(saved);
-		$editorOpen = false;
+		const sent = { key, unitId, text };
+		if (!(await submitReview(unitId, 'edited', corpus, text))) return; // the draft stays
+		// The reviewer may have typed more, or opened another unit, while this was saved.
+		if ((get(drafts)[sent.key] ?? sent.text) !== sent.text) return;
+		dropDraft(sent.key);
+		if (get(selectedUnit)?.id === sent.unitId) editorOpen.set(false);
 	}
 
 	function discard() {
