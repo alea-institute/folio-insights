@@ -213,6 +213,74 @@ async def test_units_of_a_deleted_task_join_no_other_task_but_stray_units_do(
         assert set(job.orphan_unit_ids) >= {"u3", "u4", "u5", "u6"}
 
 
+async def delete(corpus: Corpus, label: str) -> None:
+    """Delete a task through the API, as the reviewer does."""
+    from httpx import ASGITransport, AsyncClient
+
+    from api import main
+
+    main.configure(output_dir=corpus.tmp)
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as api:
+        answer = await api.delete(f"/api/v1/corpus/{corpus.name}/tasks/{corpus.ids()[label]}")
+    assert answer.status_code == 204
+
+
+@pytest.mark.parametrize("merged_first", [False, True])
+async def test_a_stray_unit_of_a_deleted_task_joins_no_other_task(
+    corpus: Corpus, merged_first: bool
+) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "Junk": "u5 u6", "": "u9"})
+    await corpus.discover()
+    assert corpus.tasks()[1] == ("Leading", "unreviewed", None, None, "u1 u2 u9")
+    corpus.decide("Motions", "approved")
+    corpus.sql("DROP TABLE deleted_task_units")  # a review.db from before that table existed
+    if merged_first:
+        merge(corpus, "Leading", "Junk")
+        await delete(corpus, "Junk")
+        left = []
+    else:
+        await delete(corpus, "Leading")
+        left = [("Junk", "unreviewed", None, None, "u5 u6")]
+
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks() == [*left, ("Motions", "approved", None, None, "u3 u4")]
+        assert set(job.orphan_unit_ids) >= {"u1", "u2", "u9"}
+
+    # A section that names the unit still takes it.
+    corpus.extract(Motions="u3 u4 u9", Leading="u1 u2", Junk="u5 u6")
+    await corpus.discover()
+    assert corpus.tasks()[-1] == ("Motions", "approved", None, None, "u3 u4 u9")
+
+
+async def test_a_stray_unit_of_a_task_deleted_during_a_run_joins_no_other_task(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    ids = corpus.ids()
+
+    def delete_row() -> None:
+        corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", ids["Leading"])
+        corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+        corpus.edit("delete", ids["Leading"], None, "Deleted task: Leading")
+
+    await discover_while(corpus, monkeypatch, delete_row)  # this run is the first to place u9
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks() == [("Motions", "unreviewed", None, None, "u3 u4")]
+        assert set(job.orphan_unit_ids) == {"u1", "u2", "u9"}
+
+
+async def test_units_are_orphans_when_every_task_is_deleted(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    corpus.extract(**{"Leading": "u1", "": "u9"})
+    await corpus.discover()
+    await delete(corpus, "Leading")
+    job = await corpus.discover()
+    assert corpus.tasks() == []
+    assert set(job.orphan_unit_ids) == {"u1", "u9"}
+
+
 async def shown(corpus: Corpus) -> dict[str, bool]:
     """Label -> whether the task tree, the task page and task_tree.json flag orphan units."""
     from api import main

@@ -37,6 +37,8 @@ class PriorDecisions(BaseModel):
     rejected: list[str] = Field(default_factory=list)
     deleted_ids: list[str] = Field(default_factory=list)
     deleted_labels: list[str] = Field(default_factory=list)
+    #: Units that were linked to a task when it was deleted.
+    deleted_unit_ids: list[str] = Field(default_factory=list)
     #: ID of a merged-away task -> ID of the task it went into.
     merged: dict[str, str] = Field(default_factory=dict)
     #: Task ID -> the parent it keeps: a reviewer moved it there, or rejected it there.
@@ -89,10 +91,15 @@ async def load_prior_decisions(db_path: Path | None, corpus_name: str) -> PriorD
         edits = [] if "hierarchy_edits" not in tables else list(await db.execute_fetchall(
             "SELECT edit_type, source_task_id, target_task_id, detail FROM hierarchy_edits "
             "WHERE corpus_name = ? ORDER BY id", (corpus_name,)))
+        deleted_units = [] if "deleted_task_units" not in tables else list(
+            await db.execute_fetchall(
+                "SELECT DISTINCT unit_id FROM deleted_task_units WHERE corpus_name = ? "
+                "ORDER BY unit_id", (corpus_name,)))
         links = [] if "task_unit_links" not in tables else list(await db.execute_fetchall(
             "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ? ORDER BY id",
             (corpus_name,)))
 
+    prior.deleted_unit_ids = [row["unit_id"] for row in deleted_units]
     stored = {row["task_id"]: row for row in rows}
     findable = [r for r in rows if r["status"] != "unreviewed" or not r["is_manual"]]
     for column in ("label", "edited_label"):
