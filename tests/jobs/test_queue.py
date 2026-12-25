@@ -334,6 +334,11 @@ def test_legacy_import_skips_invalid_snapshots_and_continues(tmp_path, queue) ->
         ("05-total.json", {"total_units": []}, "total_units must be an integer"),
         ("06-fraction.json", {"total_units": 1.5}, "total_units must be an integer"),
         ("07-overflow.json", {"progress_pct": 2**63}, "progress_pct exceeds SQLite integer range"),
+        ("08-error.json", {"error": {"code": 1}}, "error must be a string"),
+        ("09-stage.json", {"current_stage": ["x"]}, "current_stage must be a string"),
+        # Valid JSON, but an unpaired surrogate has no UTF-8 encoding to store.
+        ("10-text.json", {"error": "bad \ud800"}, "UnicodeEncodeError"),
+        ("11-event.json", {"activity_log": [{"message": "\ud800"}]}, "UnicodeEncodeError"),
     ]
     for name, fields, _ in malformed:
         (jobs_dir / name).write_text(json.dumps({"id": name, "corpus_id": name, **fields}))
