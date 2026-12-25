@@ -265,6 +265,112 @@ async def test_a_merge_of_a_task_with_an_old_id_stays(corpus: Corpus, when: str)
         assert job.orphan_unit_ids == []
 
 
+@pytest.mark.parametrize("target", ["Junk", "Motions", "By hand"])
+async def test_a_merge_stays_when_the_source_drops_the_targets_heading(
+    corpus: Corpus, target: str
+) -> None:
+    corpus.decide("Leading", "approved")
+    if target == "By hand":
+        await api_call(corpus, "POST", "tasks", {"label": target})
+    merged = "Motions" if target == "Junk" else "Junk"
+    await merge_by_api(corpus, merged, target)
+    sections = {"Leading": "u1 u2", "Motions": "u3 u4", "Junk": "u5 u6"}
+    left = {name: ids for name, ids in sections.items() if name != target}
+    corpus.extract(**left)
+    for _ in range(3):
+        await corpus.discover()
+        assert {t[0]: t[4] for t in corpus.tasks()} == {
+            "Leading": "u1 u2", target: left[merged],
+            **({"Motions": "u3 u4"} if target == "By hand" else {})}
+        assert await shown(corpus) == dict.fromkeys((t[0] for t in corpus.tasks()), False)
+
+
+@pytest.mark.parametrize("how", ["rejected", "moved", "merged into"])
+async def test_a_task_somebody_touched_keeps_its_units_without_its_heading(
+    corpus: Corpus, how: str
+) -> None:
+    ids = corpus.ids()
+    corpus.decide("Leading", "approved")
+    if how == "rejected":
+        corpus.decide("Junk", "rejected")
+    elif how == "moved":
+        await api_call(corpus, "POST", "tasks/hierarchy-edit", {
+            "edit_type": "move", "source_task_id": ids["Junk"], "target_task_id": ids["Motions"]})
+    else:
+        await merge_by_api(corpus, "Motions", "Junk")
+    before = corpus.tasks()
+    # "Junk" loses its heading but not its units; u4 moves to a new section.
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3", "": "u5 u6", "Fresh": "u4"})
+    for _ in range(3):
+        await corpus.discover()
+        after = {t[0]: t[1:] for t in corpus.tasks()}
+        assert after.pop("Fresh") == ("unreviewed", None, None, "u4")
+        assert after == {t[0]: (*t[1:4], t[4].replace(" u4", "")) for t in before}
+
+
+@pytest.mark.parametrize("how", ["rejected", "merged into"])
+async def test_a_task_somebody_shaped_keeps_a_unit_that_lost_its_section(
+    corpus: Corpus, how: str
+) -> None:
+    corpus.decide("Leading", "approved")
+    if how == "rejected":
+        corpus.decide("Junk", "rejected")
+    else:
+        await merge_by_api(corpus, "Motions", "Junk")
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "Junk": "u5", "": "u6"})
+    await corpus.discover()
+    tasks = {t[0]: t[4] for t in corpus.tasks()}
+    assert (tasks["Leading"], tasks["Junk"].split()[-1]) == ("u1 u2", "u6")
+    assert (await shown(corpus))["Junk"] is True
+
+
+async def test_an_untouched_parent_kept_for_its_subtask_gives_up_its_units(nested: Corpus) -> None:
+    nested.decide("Leading", "approved")
+    nested.extract(**{"Motions__Leading": "u1 u2", "Fresh": "u7", "": "u3 u4"})
+    await nested.discover()
+    placed = [u for t in nested.tasks() for u in (t[4] or "").split()]
+    assert sorted(placed) == ["u1", "u2", "u3", "u4", "u7"]
+    assert {t[0]: t[3] for t in nested.tasks()} == {
+        "Fresh": None, "Leading": "Motions", "Motions": None}
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+@pytest.mark.parametrize("heading", ["Junk", "Motions"])
+async def test_a_task_decided_during_a_run_keeps_the_units_it_was_decided_with(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch, status: str, heading: str
+) -> None:
+    # The run finds u5 without a section, and maybe no longer finds Junk.
+    corpus.extract(**{"Leading": "u1 u2", heading: "u6", "": "u5"})
+    await discover_while(corpus, monkeypatch, lambda: corpus.decide("Junk", status))
+    for _ in range(2):
+        tasks = {t[0]: t[4] for t in corpus.tasks()}
+        assert (tasks["Leading"], tasks["Junk"].split()[0]) == ("u1 u2", "u5")
+        await corpus.discover()
+
+
+@pytest.mark.parametrize("how", ["moved", "merged into"])
+async def test_a_task_somebody_shaped_is_not_merged_away_by_a_run(corpus: Corpus, how: str) -> None:
+    ids = corpus.ids()
+    if how == "moved":
+        await api_call(corpus, "POST", "tasks/hierarchy-edit", {
+            "edit_type": "move", "source_task_id": ids["Junk"], "target_task_id": ids["Motions"]})
+    else:
+        await merge_by_api(corpus, "Motions", "Junk")
+    job = await corpus.discover()
+    assert ids["Junk"] in job.metadata["locked_task_ids"]
+    assert ids["Leading"] not in job.metadata["locked_task_ids"]
+
+
+async def test_the_target_of_a_merge_made_during_a_run_stays(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus.extract(Leading="u1 u2", Junk="u5 u6")  # this run no longer finds Motions
+    await discover_while(corpus, monkeypatch, lambda: merge(corpus, "Junk", "Motions"))
+    for _ in range(3):
+        assert {t[0]: t[4] for t in corpus.tasks()} == {"Leading": "u1 u2", "Motions": "u5 u6"}
+        await corpus.discover()
+
+
 @pytest.mark.parametrize("label", ["Junk", "Scrap"])
 async def test_a_removed_task_stays_gone_under_both_its_labels(corpus: Corpus, label: str) -> None:
     give_old_ids(corpus)

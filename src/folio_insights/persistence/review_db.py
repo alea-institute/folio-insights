@@ -339,13 +339,15 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                     await db.executemany(
                         "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
                         "VALUES (?, ?, ?)", [(corpus_name, task_id, uid) for uid in unit_ids])
-            # A delete made during the run also bars the strays the run gave to another task. A
-            # task that held one already keeps it.
+            # A delete made during the run also bars the strays the run gave to another task, and
+            # so does a decision on the task that holds them. A task that held one keeps it.
             barred = strays & {row[0] for row in await db.execute_fetchall(
                 "SELECT unit_id FROM deleted_task_units WHERE corpus_name = ?", (corpus_name,))}
             held = {tuple(row) for row in await db.execute_fetchall(
                 "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ?",
                 (corpus_name,))}
+            late = await _decided_during_run(db, corpus_name, job)
+            barred |= strays & {uid for task_id, uid in held if task_id in late}
             refused = {(task_id, uid) for task_id, unit_ids in links.items()
                        for uid in unit_ids if uid in barred} - held
             links = {task_id: [uid for uid in unit_ids if (task_id, uid) not in refused]
@@ -363,7 +365,7 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                         """,
                         (task_id, uid, corpus_name, "orphan" if uid in strays else "discovery"),
                     )
-            await _remove_stale(db, corpus_name, job, links, set(parent_of_gone))
+            await _remove_stale(db, corpus_name, job, links, set(parent_of_gone), late)
 
         for c in job.contradictions:
             if (task_id := merged.get(c.task_id, c.task_id)) in parent_of_gone:
@@ -470,22 +472,39 @@ async def _gone_tasks(
     return parents, merged
 
 
-async def _remove_stale(
-    db: Any, corpus_name: str, job: Any, task_links: dict[str, list[str]], gone_ids: set[str]
-) -> None:
-    """Drop an earlier run's rows that this run did not produce and no reviewer touched.
-
-    A task stays when it is decided, manual, edited, noted, moved, or above a task that stays.
-    Links go when they are the machine's own and the task was found without that unit, or the
-    unit no longer exists. Unresolved contradictions go with their task or units.
-    """
-    found = {t.id for t in job.task_hierarchy.tasks} - gone_ids
-    rows = list(await db.execute_fetchall(
+async def _task_rows(db: Any, corpus_name: str) -> list[tuple[str, str | None, int]]:
+    """Every stored task: its ID, its parent, and whether no reviewer touched it."""
+    return list(await db.execute_fetchall(
         "SELECT task_id, parent_task_id, status = 'unreviewed' AND NOT is_manual "
         "AND COALESCE(edited_label, '') = '' AND COALESCE(reviewer_note, '') = '' "
         "AND task_id NOT IN (SELECT source_task_id FROM hierarchy_edits WHERE corpus_name = ? "
         "AND edit_type = 'move' AND source_task_id IS NOT NULL) "
-        "FROM task_decisions WHERE corpus_name = ?", (corpus_name, corpus_name)))
+        "AND task_id NOT IN (SELECT target_task_id FROM hierarchy_edits WHERE corpus_name = ? "
+        "AND edit_type = 'merge' AND target_task_id IS NOT NULL) "
+        "FROM task_decisions WHERE corpus_name = ?", (corpus_name,) * 3))
+
+
+async def _decided_during_run(db: Any, corpus_name: str, job: Any) -> set[str]:
+    """Tasks a reviewer touched that the run took for untouched ones."""
+    respected = set((getattr(job, "metadata", None) or {}).get("locked_task_ids", []))
+    return {task_id for task_id, _parent, untouched in await _task_rows(db, corpus_name)
+            if not untouched} - respected
+
+
+async def _remove_stale(
+    db: Any, corpus_name: str, job: Any, task_links: dict[str, list[str]], gone_ids: set[str],
+    late: set[str],
+) -> None:
+    """Drop an earlier run's rows that this run did not produce and no reviewer touched.
+
+    A task stays when it is decided, manual, edited, noted, moved, the target of a merge, or
+    above a task that stays.
+    Links go when they are the machine's own and the run did not make them, or the unit no
+    longer exists. A task decided during the run (``late``) keeps the units it was decided with.
+    Unresolved contradictions go with their task or units.
+    """
+    found = {t.id for t in job.task_hierarchy.tasks} - gone_ids
+    rows = await _task_rows(db, corpus_name)
     parent = {task_id: parent_id for task_id, parent_id, _untouched in rows}
     keep: set[str] = set()
     for task_id, _parent, untouched in rows:
@@ -504,7 +523,7 @@ async def _remove_stale(
     await db.executemany("DELETE FROM task_unit_links WHERE id = ?", [
         (link_id,) for link_id, task_id, unit_id in links
         if task_id not in keep or (units and unit_id not in units)
-        or (task_id in found and (task_id, unit_id) not in linked)])
+        or (task_id not in late and (task_id, unit_id) not in linked)])
     disputes = await db.execute_fetchall(
         "SELECT id, task_id, unit_id_a, unit_id_b FROM contradictions "
         "WHERE corpus_name = ? AND resolution IS NULL", (corpus_name,))
