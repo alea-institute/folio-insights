@@ -286,12 +286,14 @@ class JobWorker:
                 return
             credentials = held
 
+        # Below, only this run's own handle is ever dropped: if the lease lapsed, the user may
+        # already have re-supplied a key to this process for the job's next run.
         llm_payload = job.payload.get("llm") or {}
         secrets = credentials.secrets()
         try:
             meter = self.meter_factory(job, self.queue) if self.meter_factory else None
         except ValueError as exc:  # e.g. a malformed or infinite spend cap
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
             await asyncio.to_thread(self.queue.fail, lease, _error_text(exc, secrets), retry=False)
             return
         llm_ctx = LLMRunContext(
@@ -314,36 +316,36 @@ class JobWorker:
                 finally:
                     await llm_ctx.aclose()  # SDK clients hold the revealed key
         except JobCancelled as exc:
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
             await asyncio.to_thread(self.queue.mark_cancelled, lease, str(exc))
         except LeaseLost:
-            # Another worker owns the job now; a key handle here would only linger.
-            self.secret_store.discard(job.id)
+            # Another worker owns the job now; this run's key handle would only linger.
+            self.secret_store.discard_if(job.id, credentials)
             logger.warning("job %s: lease lost; another worker owns it now", job.id)
         except MissingCredentialsError as exc:  # includes a rejected key (LLMAuthError)
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
             await asyncio.to_thread(self.queue.pause, lease, JobStatus.NEEDS_CREDENTIALS,
                                     scrub(str(exc), secrets))
         except (BudgetExhaustedError, UnpricedModelError) as exc:
             # Whoever resumes past the cap must supply (and pay with) a key again.
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
             await asyncio.to_thread(self.queue.pause, lease, JobStatus.BUDGET_EXHAUSTED,
                                     scrub(str(exc), secrets))
         except (PermanentJobError, LLMModelNotFoundError, StageFailureRatioError) as exc:
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
             await asyncio.to_thread(self.queue.fail, lease, _error_text(exc, secrets), retry=False)
         except Exception as exc:  # noqa: BLE001 - retried by the queue's attempt budget
             logger.warning("job %s attempt failed: %s", job.id, type(exc).__name__)
             settled = await asyncio.to_thread(self.queue.fail, lease, _error_text(exc, secrets),
                                               retry=True)
             if settled is not None and settled.is_terminal:
-                self.secret_store.discard(job.id)
+                self.secret_store.discard_if(job.id, credentials)
         else:
             body = dict(result or {})
             body.setdefault("llm_usage", llm_ctx.usage_summary())
             if lost.is_set() or not await asyncio.to_thread(self.queue.complete, lease, body):
                 logger.warning("job %s finished after losing its lease; result discarded", job.id)
-            self.secret_store.discard(job.id)
+            self.secret_store.discard_if(job.id, credentials)
         finally:
             beat.stop()
             beat.join(timeout=5)

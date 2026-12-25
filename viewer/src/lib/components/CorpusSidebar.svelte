@@ -78,6 +78,9 @@
 		if (corpus.processing_status === 'processing') return 'Processing...';
 		if (corpus.processing_status === 'pending') return 'Pending...';
 		if (corpus.processing_status === 'failed') return 'Processing failed';
+		if (corpus.processing_status === 'cancelled') return 'Processing cancelled';
+		if (corpus.processing_status === 'needs_credentials') return 'Paused: needs your API key';
+		if (corpus.processing_status === 'budget_exhausted') return 'Paused: reached its spend cap';
 		if (corpus.processing_status === 'completed' || corpus.last_processed) {
 			if (corpus.last_processed) {
 				const date = new Date(corpus.last_processed);

@@ -213,8 +213,8 @@ class AnnotationStore:
                            reason: str) -> SplitRetirement:
         """Record operator exposure before releasing a split's annotations for tuning.
 
-        The split ID itself is the retry key. U6 must consult this record before
-        accepting any future evaluation against that split.
+        The split ID itself is the retry key. A measurement run consults this record
+        (:meth:`is_retired`) before it scores a held-out split.
         """
         if author.kind != "human":
             raise PermissionError("only an authenticated human operator may retire a split")
@@ -230,6 +230,14 @@ class AnnotationStore:
                 return existing
             await _insert(db, "annotation_split_retirements", record.model_dump(mode="json"))
             return record
+
+    async def is_retired(self, split_id: str) -> bool:
+        async with self._read() as db:
+            if db is None:
+                return False
+            cursor = await db.execute(
+                "SELECT 1 FROM annotation_split_retirements WHERE split_id=?", (split_id,))
+            return await cursor.fetchone() is not None
 
     async def export_tuning(self) -> list[TuningAnnotation]:
         """Filter in SQL: no active held-out reason is loaded into a tuning export."""

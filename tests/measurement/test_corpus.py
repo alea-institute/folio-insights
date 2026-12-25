@@ -525,6 +525,23 @@ def test_eight_document_groups_are_independent(tmp_path, acquisition, fault):
     assert not verify(manifest, tmp_path).complete
 
 
+@pytest.mark.parametrize("change", [
+    {"related_group_ids": ["appeal-22-1234"]},  # both belong to a group outside the corpus
+    {"case_section": "Smith v. Jones,  No. 22-1234"},
+], ids=["shared-relation", "same-case"])
+def test_documents_of_one_matter_cannot_straddle_the_split(tmp_path, acquisition, change):
+    _, fetcher, _ = acquisition
+    parts = {d.request.document_id: d.partition
+             for d in collect(requests(), policy(), tmp_path / "plain", fetcher).documents}
+    held, tuned = (next(i for i, p in parts.items() if p == want) for want in ("held-out", "tuning"))
+    items = [DocumentRequest.model_validate({**r.model_dump(mode="json"), **change})
+             if r.document_id in (held, tuned) else r for r in requests()]
+    manifest = collect(items, policy(), tmp_path / "linked", fetcher)
+    result = verify(manifest, tmp_path / "linked")
+    assert result.errors == (
+        "related documents must share one group and cannot fill independent slots",)
+
+
 def test_split_reproducible_and_statute_rule_mix(tmp_path, acquisition):
     _, fetcher, _ = acquisition
     a = collect(requests("statutes-regulations"), policy(), tmp_path / "a", fetcher, seed=11)
