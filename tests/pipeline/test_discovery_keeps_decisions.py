@@ -249,7 +249,8 @@ async def test_a_parent_loop_is_broken_so_the_tree_still_shows_both_tasks(corpus
 
 async def test_a_heading_repeated_in_another_place_keeps_its_units(tmp_path: Path) -> None:
     corpus = Corpus(tmp_path)
-    corpus.extract(Leading="u1", LEADING="u2", Motions="u3")
+    # Motions comes first: the stub model sends every stray unit there.
+    corpus.extract(Motions="u3", Leading="u1", LEADING="u2")
     await corpus.discover()
     assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1 u2"), ("Motions", "u3")]
     corpus.edit("delete", corpus.ids()["Leading"], None, "Deleted task: Leading")
