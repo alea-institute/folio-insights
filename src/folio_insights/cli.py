@@ -179,7 +179,8 @@ def cli() -> None:
     "--resume/--no-resume",
     default=True,
     show_default=True,
-    help="Resume from last checkpoint.",
+    help="Resume from the last checkpoint and keep unchanged sources' units; "
+         "--no-resume processes every source again.",
 )
 @click.option(
     "--verbose", "-v",
