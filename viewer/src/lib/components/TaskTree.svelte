@@ -7,7 +7,7 @@
 		taskSearchText,
 		loadTaskTree,
 	} from '$lib/stores/tasks';
-	import { selectedCorpus } from '$lib/stores/corpus';
+	import { isSelected, selectedCorpus } from '$lib/stores/corpus';
 	import { clearNotice, reportFailure } from '$lib/stores/notice';
 	import { submitHierarchyEdit, type TaskTreeNode } from '$lib/api/client';
 
@@ -63,7 +63,7 @@
 		if (result && 'error' in result) reportFailure('Task not moved.', result.error);
 		else clearNotice();
 		// The tree component has already moved the node; show what was stored.
-		await loadTaskTree(corpus.id, $taskTreeMode);
+		if (isSelected(corpus.id)) await loadTaskTree(corpus.id, $taskTreeMode);
 	}
 </script>
 

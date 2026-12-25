@@ -220,6 +220,10 @@ class MeasurementCoordinator:
                     "gold": gold_digest}))
             if report.status == "complete" and self._completed(report, suite, ontology, equivalences):
                 return report
+            if (split_id and any(d.source.partition == "held-out" for d in suite.documents)
+                    and await self.annotations.is_retired(split_id)):
+                raise ValueError(f"split {split_id} is retired: its annotations were released for "
+                                 "tuning, so it can no longer give a held-out score")
             report = self.store.save(report.model_copy(update={"status": "running", "errors": {}}))
             try:
                 return await self._resume(report, suite, ontology, extractor, codex, claude,
@@ -425,6 +429,9 @@ class MeasurementCoordinator:
                     else:
                         reasons.append("ambiguous-omission-match" if matches or uncertain
                                        else "proposed-addition")
+                elif item.kind == "omission" and verdict.verdict == "wrong":
+                    # The score counts only gold the candidate missed; this may be more.
+                    reasons.append("unlocated-omission")
                 if identities(verdict.concept_ids) - concepts and "proposed-addition" not in reasons:
                     reasons.append("proposed-addition")
                 if reasons:

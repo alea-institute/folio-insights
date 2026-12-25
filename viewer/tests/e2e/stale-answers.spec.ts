@@ -78,3 +78,55 @@ test('Upload lists only the selected corpus\'s files', async ({ page }) => {
 	await expect(page.getByText('beta.md')).toBeAttached();
 	await expect(page.getByText('alpha.md')).toHaveCount(0);
 });
+
+test('a task decision saved after a corpus switch does not bring the old tasks back', async ({ page }) => {
+	const calls = await mockApi(page, ({ method, path }) => {
+		if (method === 'POST') return { json: taskDetail('T1', { review_status: 'approved' }), delay: SLOW };
+		if (path === '/corpus/beta/tasks/tree') return { json: [task('B1')] };
+	});
+	await page.goto('/tasks');
+	await expect(page.getByRole('heading', { name: 'Task T1', exact: true })).toBeAttached();
+	await page.keyboard.press('a');
+	await expect.poll(() => writes(calls).length).toBe(1);
+	await pick(page, 'beta');
+	await expect(page.getByRole('treeitem')).toHaveText([/Task B1/]);
+	const read = calls.length;
+	await allAnswered(page);
+	await expect(page.getByRole('treeitem')).toHaveText([/Task B1/]);
+	expect(calls.slice(read).filter((c) => c.path.startsWith('/corpus/alpha/'))).toEqual([]);
+});
+
+test('Approve All answered after a corpus switch does not bring the old units back', async ({ page }) => {
+	const calls = await mockApi(page, ({ method, path, query }) => {
+		if (method === 'POST') return { json: { approved_count: 2, unit_ids: [] }, delay: SLOW };
+		if (path === '/tree') return { json: [concept(`${query.get('corpus')}-only`)] };
+	});
+	await page.goto('/review');
+	await expect(page.getByText('Text of alpha-only-1')).toBeAttached();
+	await page.keyboard.press('Shift+A');
+	await expect.poll(() => writes(calls).length).toBe(1);
+	await pick(page, 'beta');
+	await expect(page.getByText('Text of beta-only-1')).toBeAttached();
+	const read = calls.length;
+	await allAnswered(page);
+	expect(calls.slice(read).filter((c) => c.query.get('corpus') === 'alpha')).toEqual([]);
+});
+
+for (const status of [200, 500]) {
+	test(`a unit decision answered ${status} after a corpus switch does not bring the old units back`, async ({ page }) => {
+		const calls = await mockApi(page, ({ method, path, query }) => {
+			if (method === 'POST') return { status, json: unit('alpha-only-1'), delay: SLOW };
+			if (path === '/tree') return { json: [concept(`${query.get('corpus')}-only`)] };
+		});
+		await page.goto('/review');
+		await expect(page.getByText('Text of alpha-only-1')).toBeAttached();
+		await page.keyboard.press('a');
+		await expect.poll(() => writes(calls).length).toBe(1);
+		await pick(page, 'beta');
+		await expect(page.getByText('Text of beta-only-1')).toBeAttached();
+		const read = calls.length;
+		await allAnswered(page);
+		await expect(page.locator('.unit-text')).toHaveText(['Text of beta-only-1', 'Text of beta-only-2']);
+		expect(calls.slice(read).filter((c) => c.query.get('corpus') === 'alpha')).toEqual([]);
+	});
+}

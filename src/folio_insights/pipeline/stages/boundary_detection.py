@@ -59,6 +59,13 @@ def _is_short_list_evidence(text: str) -> bool:
     return bool(re.fullmatch(rf"{word}(?:\s+{word})?[.;]?", body))
 
 
+# Every way the structural tier names a paragraph. A blank line that holds a space reaches it as
+# a break inside a paragraph, and the text after it can be as long as any other.
+_PARAGRAPH_METHODS = frozenset(
+    {"structural_paragraph", "structural_paragraph_break", "structural_transition"}
+)
+
+
 class BoundaryDetectionStage(InsightsPipelineStage):
     """Split structured text into one-idea-per-unit knowledge units.
 
@@ -117,7 +124,7 @@ class BoundaryDetectionStage(InsightsPipelineStage):
                 text_len = b.end - b.start
                 if (
                     text_len > _AMBIGUOUS_CHAR_THRESHOLD
-                    and b.method == "structural_paragraph"
+                    and b.method in _PARAGRAPH_METHODS
                 ):
                     ambiguous.append(b)
                 else:

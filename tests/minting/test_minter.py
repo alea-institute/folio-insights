@@ -601,3 +601,47 @@ async def test_runtime_nli_failure_is_a_reported_run_refusal(tmp_path, provider,
                     support=SupportPolicy(nli=True, scorer=BrokenScorer()))
     assert info.value.code == 'nli_unavailable'
     assert provider.requests == [] and await _shards(gov.root) == []
+
+
+# ── source names with accents ────────────────────────────────────────────
+
+
+async def test_a_source_with_a_decomposed_name_mints_once_and_still_resolves(
+    tmp_path: Path, provider: FakeProvider, oracle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS archives decompose accents. The URI is composed, but the file keeps its name."""
+    import unicodedata
+
+    from folio_insights.minting import minter
+    from folio_insights.minting.mapper import earlier_source_uris
+    from folio_insights.rubric.adapters import SourceResolver
+    from tests.minting import conftest
+
+    name = unicodedata.normalize("NFD", "sources/caf\u00e9.txt")
+    monkeypatch.setattr(conftest, "SOURCE_FILE", name)
+    run, src = write_run(tmp_path, [unit("u1", SENTENCES[0])])
+    gov = await governed_corpus(tmp_path / "storage")
+
+    async def mint(again: int) -> tuple[str, str | None]:
+        # A new extraction of the same source is a new run, with its own operation IDs.
+        data = json.loads(run.read_text(encoding="utf-8"))
+        run.write_text(json.dumps({**data, "again": again}), encoding="utf-8")
+        (outcome,) = (await _mint(tmp_path, run, src, provider, signing_key=gov.extractor.sk,
+                                  oracle=oracle)).units
+        return outcome.status, outcome.shard_iri
+
+    # As a version without normalization stored it.
+    with monkeypatch.context() as old:
+        old.setattr(minter, "source_uri_for", lambda ns, key: earlier_source_uris(ns, key)[0])
+        old.setattr(minter, "earlier_source_uris", lambda ns, key: [])
+        status, iri = await mint(0)
+    assert status == "minted"
+
+    assert await mint(1) == ("already_present", iri)  # its reviews stay on the one shard
+    (shard,) = await _shards(gov.root)
+    assert shard.shard_iri == iri
+
+    resolver = SourceResolver(src)
+    for uri in (shard.source_uri, source_uri_for(RUN_CORPUS, name)):
+        text, reason = resolver.resolve_uri(uri)
+        assert (text is not None, reason) == (True, ""), uri
