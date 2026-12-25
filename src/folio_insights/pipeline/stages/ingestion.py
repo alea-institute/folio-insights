@@ -165,6 +165,43 @@ def _compute_hash(file_path: Path) -> str:
     return h.hexdigest()
 
 
+# Elements that hold their own block of text, in the vocabularies legal XML uses. Any other
+# element inside running text (a citation, emphasis, a defined term) is part of the sentence.
+_XML_BLOCKS = frozenset(
+    "article blockquote body caption chapter clause content dd div dl dt entry footnote h1 h2 h3 "
+    "h4 h5 h6 head heading item li list note ol p para paragraph part quote row sec section "
+    "subclause subparagraph subsection table tbody td text th thead title tr ul".split()
+)
+_XML_BREAKS = frozenset({"br", "lb", "pb", "tab"})
+
+
+def _is_prose(node: Any) -> bool:
+    """True if the element's text runs through its child elements, as in ``In <i>Roe</i>, we``."""
+    from lxml import etree
+
+    if any(isinstance(d.tag, str) and etree.QName(d.tag).localname.lower() in _XML_BLOCKS
+           for d in node.iterdescendants()):
+        return False
+    if any(child.tail and child.tail.strip() for child in node):
+        return True
+    # "See <cite>Roe</cite>" runs on; "Label<value>12</value>" does not.
+    lead = node.text or ""
+    return len(node) > 0 and bool(lead.strip()) and lead.rstrip(" ([\u201c\"\u2018'\u2014") != lead
+
+
+def _prose(node: Any) -> str:
+    """The element's text without its tags, comments, and line wrapping."""
+    from lxml import etree
+
+    parts = [node.text or ""]
+    for child in node:
+        if isinstance(child.tag, str):
+            parts.append(" " if etree.QName(child.tag).localname.lower() in _XML_BREAKS
+                         else _prose(child))
+        parts.append(child.tail or "")
+    return "".join(parts)
+
+
 def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
     """Ingest an XML file using lxml, preserving element hierarchy."""
     from lxml import etree
@@ -179,6 +216,18 @@ def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
         tag = etree.QName(node.tag).localname if isinstance(node.tag, str) else str(node.tag)
         current_path = path + [tag]
 
+        if _is_prose(node):
+            text = " ".join(_prose(node).split())
+            texts.append(text)
+            elements.append({
+                "text": text,
+                "element_type": "paragraph",
+                "section_path": list(current_path),
+                "page": None,
+                "level": depth,
+            })
+            return
+
         # Extract text from this node
         if node.text and node.text.strip():
             text = node.text.strip()
@@ -192,7 +241,8 @@ def _ingest_xml(file_path: Path) -> tuple[str, list[dict[str, Any]]]:
             })
 
         for child in node:
-            _walk(child, current_path, depth + 1)
+            if isinstance(child.tag, str):  # a comment or an instruction is not text
+                _walk(child, current_path, depth + 1)
 
             # Tail text (text after a child element)
             if child.tail and child.tail.strip():
