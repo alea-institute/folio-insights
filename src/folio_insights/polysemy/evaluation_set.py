@@ -2,12 +2,13 @@
 
 The 82 cases in ``labeled_set.json`` shaped the detector's thresholds and are exposed, so they
 only serve development. The holdout was written separately. ``load_evaluation_split`` refuses a
-manifest whose files changed, whose holdout shares a term or a statement with development, or
-whose strata fall short of the numbers fixed in advance, so an edited or thinned holdout can
-never produce a held-out figure.
+manifest whose files changed, whose holdout shares a term with development or copies or closely
+restates one of its statements, or whose strata fall short of the numbers fixed in advance, so an
+edited or thinned holdout can never produce a held-out figure.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,13 @@ MIN_UNLISTED_HOMONYMS = 35
 MIN_CIVIL_COMMON = 30
 _CIVIL = "us.louisiana.civil_code"
 _COMMON = {"us.common_law", "uk.england.common_law"}
+
+# Two statements that share at least this part of their content words say the same thing.
+MAX_WORD_OVERLAP = 0.5
+_WORDS_WITHOUT_CONTENT = frozenset(
+    "a an and another any are as at be been by can for from had has have her his if in is it its "
+    "may must no not of on one only or other shall that the their then there these this those to "
+    "under was were when which who whose will with".split())
 
 
 class SplitError(ValueError):
@@ -75,6 +83,25 @@ def _statements(labeled: LabeledSet) -> Counter[str]:
                    for case in labeled.cases for axioms in case.senses.values() for axiom in axioms)
 
 
+def _content_words(statement: str) -> frozenset[str]:
+    """The statement's words without function words or common endings."""
+    words = re.findall(r"[a-z]+", statement.casefold())
+    return frozenset(re.sub(r"(?<=[a-z]{3})(ing|ed|es|s|ly)$", "", word)
+                     for word in words if word not in _WORDS_WITHOUT_CONTENT)
+
+
+def _restatements(development: LabeledSet, holdout: LabeledSet) -> list[str]:
+    """Pairs of cases, one from each set, that hold nearly the same statement."""
+    def words(labeled: LabeledSet) -> list[tuple[str, frozenset[str]]]:
+        return [(case.id, _content_words(axiom)) for case in labeled.cases
+                for axioms in case.senses.values() for axiom in axioms]
+
+    known = words(development)
+    return sorted({f"{held_id} ~ {known_id}" for held_id, held in words(holdout)
+                   for known_id, dev in known
+                   if held and len(held & dev) >= MAX_WORD_OVERLAP * len(held | dev)})
+
+
 def _problems(manifest: SplitManifest, development: LabeledSet, holdout: LabeledSet) -> list[str]:
     found: list[str] = []
     for name, part, labeled in (("development", manifest.development, development),
@@ -92,6 +119,8 @@ def _problems(manifest: SplitManifest, development: LabeledSet, holdout: Labeled
         found.append(f"holdout statements repeat: {repeated}")
     if shared := sorted(set(statements) & set(_statements(development))):
         found.append(f"holdout statements also in development: {shared}")
+    if restated := _restatements(development, holdout):
+        found.append(f"holdout cases restate development cases: {restated}")
     if set(manifest.families) != {c.id for c in holdout.cases}:
         found.append("the manifest does not name a family for exactly the holdout cases")
     if len(set(manifest.families.values())) != len(manifest.families):

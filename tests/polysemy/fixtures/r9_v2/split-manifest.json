@@ -6,7 +6,7 @@
  },
  "holdout": {
   "path": "holdout-v1.json",
-  "cases_sha256": "cce76470b5d2472b8a447f0756d84eba9d46443b231ecc25429bd275fa85ccbd"
+  "cases_sha256": "ae307bc98a17e124a1359ce9dbf0f9cc5dd24729ef7a70c5898e3f3fd5831d3c"
  },
  "families": {
   "h-bank": "river-margin-and-deposit-taker",
@@ -118,7 +118,7 @@
   "u-alimony": "support-for-former-spouse",
   "u-tacking": "joining-successive-occupations",
   "u-encroachment": "structure-crossing-property-line",
-  "u-testator": "maker-of-testament",
+  "u-paternity": "legal-fatherhood",
   "u-renunciation": "refusal-of-inheritance",
   "u-aleatory": "performance-depending-on-chance",
   "u-restitution": "restoring-unjust-gain",
@@ -151,6 +151,7 @@
   "u-chattel": "tangible-movable-item"
  },
  "second_label_disagreements": {
+  "h-fee": "polysemy",
   "p-assurance": "homonymy",
   "p-curator": "homonymy",
   "p-cure": "homonymy",
@@ -170,9 +171,10 @@
  "provenance": {
   "author": "agent that saw neither the detector nor the development cases, only the forbidden terms",
   "second_labeler": "agent that saw the terms and statements only, in shuffled order",
-  "agreement": "125 of 140 (Cohen's kappa 0.84); all 50 homonyms agreed",
-  "edits_after_labeling": "h-check: one statement reworded because it matched a development statement",
-  "scored_before_freeze": false
+  "agreement": "124 of 140 (Cohen's kappa 0.83); 49 of 50 homonyms agreed",
+  "edits_after_labeling": "h-check: one statement reworded because it matched a development statement; h-fee, h-strike, p-prejudice: one statement each replaced, and u-testator replaced by u-paternity, because they restated development statements",
+  "scored_before_freeze": false,
+  "edits_made_by": "another agent that saw neither the detector nor the development cases; a further agent then labeled the four cases without seeing the gold labels"
  },
  "exposure": []
 }

@@ -461,7 +461,7 @@
    "gold": "homonymy",
    "senses": {
     "us.federal.frcp": [
-     "The court may strike redundant, immaterial, or scandalous matter from a pleading.",
+     "A motion to strike must ordinarily be made before the moving party files a response.",
      "An insufficient defense can be removed from the answer on the judge's own initiative.",
      "Requests to strike are disfavored when the challenged allegations bear some connection to the claims."
     ],
@@ -853,7 +853,7 @@
    "gold": "homonymy",
    "senses": {
     "uk.england.common_law": [
-     "An estate in fee simple is the largest interest in land that a subject can hold.",
+     "A determinable fee ends automatically when the event named in the grant occurs.",
      "The holder of the freehold could pass it to heirs generally, without limit of time.",
      "A fee tail confined descent to the lineal heirs of the original grantee."
     ],
@@ -2296,7 +2296,7 @@
    "gold": "polysemy",
    "senses": {
     "us.federal.fre": [
-     "Evidence may be excluded when the danger of unfair prejudice substantially outweighs its probative value.",
+     "A limiting instruction can reduce the prejudice caused by proof admitted for only one purpose.",
      "Gruesome photographs can tempt jurors to decide on emotion alone.",
      "Not all prejudice counts, since every damaging fact hurts the side it is offered against."
     ],
@@ -2986,26 +2986,26 @@
    }
   },
   {
-   "id": "u-testator",
-   "term": "testator",
+   "id": "u-paternity",
+   "term": "paternity",
    "gold": "univocal",
    "senses": {
     "us.louisiana.civil_code": [
-     "A testator may dispose of property by an olographic testament wholly written, dated, and signed by hand.",
-     "At least the ability to understand the nature and effects of the disposition is required.",
-     "The testator's intent controls the interpretation of the document's provisions."
+     "The husband of the mother is presumed to be the father of a child born during the marriage.",
+     "A man may acknowledge by authentic act a child who is not filiated to another man.",
+     "A child may sue to prove paternity even though another man is presumed to be the father."
     ],
     "uk.england.common_law": [
-     "The testator must sign in the simultaneous presence of two witnesses, or acknowledge a signature before them.",
-     "A person making a will must understand the extent of the property and the claims of close family.",
-     "Judges sit in the testator's armchair when construing ambiguous words."
+     "A child born to a married woman was presumed to have been fathered by her husband.",
+     "Proof that the husband had no access to his wife at conception could rebut his presumed paternity.",
+     "Unmarried cohabitation raises no presumption of paternity, so the man's fatherhood must be shown by evidence."
     ]
    },
    "tbox_disjoint": [],
    "disposition": {
     "labeler": "agent",
     "decision": "reject",
-    "rationale": "Each framework uses the word for an individual who disposes of property at death by formal document."
+    "rationale": "Both frameworks use paternity for the legal status of being a child's father, although their rules of proof differ."
    }
   },
   {

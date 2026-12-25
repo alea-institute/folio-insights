@@ -56,7 +56,7 @@ def test_frozen_split_is_valid_and_uncertified(split) -> None:  # noqa: ANN001
     assert split.holdout.certification is None
     gold = {c.id: c.gold for c in split.holdout.cases}
     disputed = [gold[case_id] for case_id in split.manifest.second_label_disagreements]
-    assert disputed.count("homonymy") == 0 and disputed.count("polysemy") == 14
+    assert disputed.count("homonymy") == 1 and disputed.count("polysemy") == 14
     assert {c.disposition.labeler for c in split.holdout.cases} == {"agent"}
 
 
@@ -108,6 +108,14 @@ def _reuse_development_statement(_manifest, cases):  # noqa: ANN001, ANN202
     return True
 
 
+def _paraphrase_development_statement(_manifest, cases):  # noqa: ANN001, ANN202
+    # Development: "An olographic testament must be entirely written, dated and signed by the testator."
+    next(iter(cases[0]["senses"].values()))[0] = (
+        "A testator may dispose of property by an olographic testament wholly written, dated, "
+        "and signed by hand.")
+    return True
+
+
 def _share_family(manifest, cases):  # noqa: ANN001, ANN202
     manifest["families"][cases[0]["id"]] = manifest["families"][cases[1]["id"]]
 
@@ -124,6 +132,7 @@ def _unseeded_homonym(_manifest, cases):  # noqa: ANN001, ANN202
     (_repeat_term, "terms repeat"),
     (_repeat_statement, "statements repeat"),
     (_reuse_development_statement, "statements also in development"),
+    (_paraphrase_development_statement, "restate development cases.*u-will-cl-la"),
     (_share_family, "share a semantic family"),
     (_unseeded_homonym, "before Rule 3"),
 ], ids=lambda v: getattr(v, "__name__", None))
