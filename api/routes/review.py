@@ -23,7 +23,8 @@ The signed body must describe the request exactly:
   for a threshold, ``{"confidence_min": x, "selection_sha256": d}`` where ``d`` is
   ``signed_decisions.selection_digest`` of the IDs of the units at or above ``x`` (what
   ``GET /units`` lists). The server computes the digest of the units it would approve at
-  request time; a different selection answers 409 and records nothing;
+  request time; a different selection answers 409 and records nothing. Units in the
+  selection that already have a decision keep it, and ``unit_ids`` lists the others;
 * ``POST /review/reset``: kind ``unit_review_reset``, target ``"*"``, verdict ``reset``;
 * ``POST /proposed-classes/{label}/review``: kind ``proposed_class``, target the
   proposal ID, verdict the status, rationale the note, detail ``{"merge_into": ...}`` for
@@ -250,7 +251,8 @@ async def review_unit(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(unit_id) DO UPDATE SET
                 status = excluded.status,
-                edited_text = excluded.edited_text,
+                -- No text in the request means no new edit, not that the old one goes.
+                edited_text = COALESCE(excluded.edited_text, edited_text),
                 reviewer_note = excluded.reviewer_note,
                 reviewed_at = excluded.reviewed_at,
                 updated_at = excluded.updated_at,
@@ -292,7 +294,10 @@ async def bulk_approve(
     request: Request,
     corpus: str = Query("default"),
 ) -> dict[str, Any]:
-    """Batch-approve units by ID list or confidence threshold (optionally signed)."""
+    """Batch-approve units by ID list or confidence threshold (optionally signed).
+
+    A threshold approves only units nobody has decided on: the reviewer did not name them, so
+    it must not overturn a rejection or an edit. Named units are approved whatever they were."""
     from api.main import get_db_for_corpus, get_extraction_data
 
     data = get_extraction_data(corpus)
@@ -326,10 +331,12 @@ async def bulk_approve(
     try:
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus, now_iso=now)
+        units_by_id = {u["id"]: u for u in units}
+        approved: list[str] = []
         for uid in target_ids:
-            unit = next((u for u in units if u["id"] == uid), None)
-            original_text = unit["text"] if unit else ""
-            await db.execute(
+            if uid not in units_by_id:
+                continue
+            cursor = await db.execute(
                 """
                 INSERT INTO review_decisions (unit_id, corpus_name, status, original_text, reviewer_note, reviewed_at, updated_at,
                                               decided_by, signer_did, decision_signature, signature_verified, signer_registered, operator)
@@ -345,13 +352,16 @@ async def bulk_approve(
                     signature_verified = excluded.signature_verified,
                     signer_registered = excluded.signer_registered,
                     operator = excluded.operator
+                WHERE ? OR review_decisions.status = 'unreviewed'
                 """,
-                (uid, corpus, original_text, now, now, cols["decided_by"], cols["signer_did"],
-                 cols["decision_signature"], cols["signature_verified"],
-                 cols["signer_registered"], cols["operator"]),
+                (uid, corpus, units_by_id[uid]["text"], now, now, cols["decided_by"],
+                 cols["signer_did"], cols["decision_signature"], cols["signature_verified"],
+                 cols["signer_registered"], cols["operator"], bool(body.unit_ids)),
             )
+            if cursor.rowcount:
+                approved.append(uid)
         await db.commit()
-        return {"approved_count": len(target_ids), "unit_ids": target_ids,
+        return {"approved_count": len(approved), "unit_ids": approved,
                 **signing.signer_view(verified, operator)}
     finally:
         await db.close()
