@@ -166,6 +166,13 @@ CREATE TABLE IF NOT EXISTS task_unit_links (
     UNIQUE(task_id, unit_id)
 );
 
+CREATE TABLE IF NOT EXISTS deleted_task_units (
+    corpus_name TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    PRIMARY KEY (corpus_name, task_id, unit_id)
+);
+
 CREATE TABLE IF NOT EXISTS hierarchy_edits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     corpus_name TEXT NOT NULL,
@@ -308,6 +315,10 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
             for found_id, unit_ids in job.task_hierarchy.task_unit_links.items():
                 if (task_id := merged.get(found_id, found_id)) not in parent_of_gone:
                     links.setdefault(task_id, []).extend(unit_ids)
+                else:  # deleted while the run was going
+                    await db.executemany(
+                        "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
+                        "VALUES (?, ?, ?)", [(corpus_name, task_id, uid) for uid in unit_ids])
             for task_id, unit_ids in links.items():
                 for uid in unit_ids:
                     await db.execute(

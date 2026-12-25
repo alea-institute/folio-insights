@@ -767,7 +767,14 @@ async def delete_task(
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
         await _reparent(db, corpus_id, task_id, row["parent_task_id"], now)
 
-        # Remove unit links (orphan the units)
+        # Remove unit links (orphan the units), and remember them: the next discovery run
+        # must not move them to another task.
+        await db.execute(
+            "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
+            "SELECT corpus_name, task_id, unit_id FROM task_unit_links "
+            "WHERE task_id = ? AND corpus_name = ?",
+            (task_id, corpus_id),
+        )
         await db.execute(
             "DELETE FROM task_unit_links WHERE task_id = ? AND corpus_name = ?",
             (task_id, corpus_id),

@@ -158,7 +158,7 @@ class HierarchyConstructionStage(DiscoveryStage):
         tasks: dict[str, DiscoveredTask] = {}
         seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, TaskCandidate]] = []
-        deleted_unit_ids: set[str] = set()
+        deleted_unit_ids = set(prior.deleted_unit_ids)
         gone = set(prior.deleted_ids)  # plus tasks known to be deleted by their label only
 
         for candidate in candidates:
@@ -426,8 +426,8 @@ class HierarchyConstructionStage(DiscoveryStage):
             all_linked_unit_ids.update(uids)
 
         orphan_units = [u for u in units if u.id not in all_linked_unit_ids]
-        if not orphan_units or not tasks:
-            return []
+        if not tasks:
+            return [u.id for u in orphan_units]
 
         orphan_ids = [u.id for u in orphan_units if u.id in deleted_unit_ids]
         orphan_units = [u for u in orphan_units if u.id not in deleted_unit_ids]
