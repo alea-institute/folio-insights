@@ -44,6 +44,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query, Request, Response
@@ -740,7 +741,7 @@ async def delete_task(
     try:
         # Verify task exists
         cursor = await db.execute(
-            "SELECT task_id, label FROM task_decisions "
+            "SELECT task_id, label, parent_task_id FROM task_decisions "
             "WHERE task_id = ? AND corpus_name = ?",
             (task_id, corpus_id),
         )
@@ -748,7 +749,9 @@ async def delete_task(
         if row is None:
             raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
 
-        await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=_now_iso())
+        now = _now_iso()
+        await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        await _reparent(db, corpus_id, task_id, row["parent_task_id"], now)
 
         # Remove unit links (orphan the units)
         await db.execute(
@@ -783,6 +786,36 @@ async def delete_task(
 # ---------------------------------------------------------------------------
 
 
+async def _parents(db: Any, corpus_id: str) -> dict[str, str | None]:
+    """Every task of the corpus and its parent."""
+    cursor = await db.execute(
+        "SELECT task_id, parent_task_id FROM task_decisions WHERE corpus_name = ?", (corpus_id,)
+    )
+    return {r["task_id"]: r["parent_task_id"] for r in await cursor.fetchall()}
+
+
+def _is_under(task_id: str | None, ancestor: str, parents: dict[str, str | None]) -> bool:
+    """True if ``task_id`` is ``ancestor`` or sits anywhere below it."""
+    seen: set[str] = set()
+    while task_id and task_id not in seen:
+        if task_id == ancestor:
+            return True
+        seen.add(task_id)
+        task_id = parents.get(task_id)
+    return False
+
+
+async def _reparent(
+    db: Any, corpus_id: str, old: str, new: str | None, now: str
+) -> None:
+    """Give the children of ``old`` a new parent, before ``old`` goes away."""
+    await db.execute(
+        "UPDATE task_decisions SET parent_task_id = ?, updated_at = ? "
+        "WHERE parent_task_id = ? AND corpus_name = ?",
+        (new, now, old, corpus_id),
+    )
+
+
 @router.post("/corpus/{corpus_id}/tasks/hierarchy-edit")
 async def hierarchy_edit(
     corpus_id: str, body: HierarchyEditRequest, request: Request
@@ -808,6 +841,21 @@ async def hierarchy_edit(
     db = await _get_db(corpus_id, writable=True)
     try:
         now = _now_iso()
+        parents: dict[str, str | None] = {}
+        source, target = body.source_task_id, body.target_task_id
+        if body.edit_type in ("move", "merge") and source and target:
+            parents = await _parents(db, corpus_id)
+            for task_id in (source, target):
+                if task_id not in parents:
+                    raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found")
+            if source == target:
+                raise HTTPException(
+                    status_code=409, detail=f"A task cannot {body.edit_type} into itself"
+                )
+            if body.edit_type == "move" and _is_under(target, source, parents):
+                raise HTTPException(
+                    status_code=409, detail="A task cannot move under one of its own subtasks"
+                )
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
 
         # Record the edit
@@ -847,6 +895,19 @@ async def hierarchy_edit(
             await db.execute(
                 "DELETE FROM task_unit_links WHERE task_id = ? AND corpus_name = ?",
                 (body.source_task_id, corpus_id),
+            )
+            # The merged task's subtasks and contradictions go to the target too. If the target
+            # is one of those subtasks, it takes the merged task's place first.
+            if _is_under(body.target_task_id, body.source_task_id, parents):
+                await db.execute(
+                    "UPDATE task_decisions SET parent_task_id = ?, updated_at = ? "
+                    "WHERE task_id = ? AND corpus_name = ?",
+                    (parents[body.source_task_id], now, body.target_task_id, corpus_id),
+                )
+            await _reparent(db, corpus_id, body.source_task_id, body.target_task_id, now)
+            await db.execute(
+                "UPDATE contradictions SET task_id = ? WHERE task_id = ? AND corpus_name = ?",
+                (body.target_task_id, body.source_task_id, corpus_id),
             )
             # Delete the merged task
             await db.execute(
