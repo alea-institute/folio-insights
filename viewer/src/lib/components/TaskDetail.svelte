@@ -22,6 +22,7 @@
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
 	import ContradictionView from './ContradictionView.svelte';
 	import FilterToolbar from './FilterToolbar.svelte';
+	import TaskControls from './TaskControls.svelte';
 
 	let expandedGroups = $state<Set<string>>(new Set(['advice', 'principle', 'pitfall', 'procedural_rule', 'citation']));
 
@@ -186,6 +187,7 @@
 					<ConfidenceBadge score={$taskDetail.confidence} />
 				{/if}
 			</div>
+			<TaskControls taskId={$taskDetail.id} label={$taskDetail.label} corpus={$selectedCorpus?.id ?? ''} />
 		</div>
 
 		<!-- Filter Toolbar -->

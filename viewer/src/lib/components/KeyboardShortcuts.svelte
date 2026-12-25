@@ -21,8 +21,10 @@
 
 	const taskShortcuts = [
 		{ key: 'x', action: 'Export ontology', scope: 'Tasks page' },
-		{ key: 'M', action: 'Move task to new parent', scope: 'Task tree' },
-		{ key: 'G', action: 'Merge selected task into another', scope: 'Task tree' },
+		{ key: 'A / R', action: 'Approve / reject selected task', scope: 'Tasks page' },
+		{ key: 'E', action: 'Edit selected task name', scope: 'Tasks page' },
+		{ key: 'M', action: 'Move selected task under another', scope: 'Tasks page' },
+		{ key: 'G', action: 'Merge selected task into another', scope: 'Tasks page' },
 		{ key: 'Shift+A', action: 'Bulk approve all high-confidence tasks', scope: 'Tasks page' },
 		{ key: '1 / 2 / 3 / 4', action: 'Confidence filter: all / high / medium / low', scope: 'Tasks page' },
 	];

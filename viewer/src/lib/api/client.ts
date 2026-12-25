@@ -515,7 +515,7 @@ export async function submitHierarchyEdit(
 	sourceTaskId?: string,
 	targetTaskId?: string,
 	detail?: string
-): Promise<{ success: boolean } | { error: string }> {
+): Promise<Undoable | { error: string }> {
 	return request(`${API_BASE}/api/v1/corpus/${corpusId}/tasks/hierarchy-edit`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
