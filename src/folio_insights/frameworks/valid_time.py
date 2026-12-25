@@ -11,6 +11,8 @@ free text is deferred (plan scope).
   repeal mark version boundaries. A repeal date closes the final window.
 * **case** — ``[decision_date, overruled_date)``.
 * **restatement / treatise** — ``[1 January of publication_year, superseded_date)``.
+* **anything else** (the default kind, or a kind without its own start date) —
+  ``[effective_date, earliest supplied repeal, overruling or supersession)``.
 
 All instants are tz-aware UTC midnights. Windows are half-open ``[start, end)``,
 matching ``temporal.query_as_of``. A closing date on or before the start leaves
@@ -129,10 +131,22 @@ def infer_valid_time(meta: SourceTimeMetadata) -> ValidTimeWindow | None:
             start=_utc(publication_start), end=end, evidence=tuple(evidence)
         )
     if meta.effective_date is not None:
-        return ValidTimeWindow(
-            start=_utc(meta.effective_date),
-            evidence=(f"effective_date={meta.effective_date.isoformat()}",),
-        )
+        evidence = [f"effective_date={meta.effective_date.isoformat()}"]
+        end = None
+        closings = [
+            (closing, label) for label, closing in (
+                ("repeal_date", meta.repeal_date),
+                ("overruled_date", meta.overruled_date),
+                ("superseded_date", meta.superseded_date),
+            ) if closing is not None
+        ]
+        if closings:
+            closing, label = min(closings)
+            if closing <= meta.effective_date:
+                return None
+            end = _utc(closing)
+            evidence.append(f"{label}={closing.isoformat()}")
+        return ValidTimeWindow(start=_utc(meta.effective_date), end=end, evidence=tuple(evidence))
     return None
 
 
