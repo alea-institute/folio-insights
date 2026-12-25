@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { returnFocus } from '$lib/returnFocus';
 
 	let {
 		open,
@@ -66,7 +66,8 @@
 			return;
 		}
 
-		if (e.key === 'Enter') {
+		// Enter in a field confirms. On a button it presses that button, whichever it is.
+		if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
 			e.preventDefault();
 			if (!loading) handleConfirm();
 			return;
@@ -122,8 +123,9 @@
 </script>
 
 {#if open}
-	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div class="overlay" onclick={() => { if (!loading) ondismiss(); }} onkeydown={handleKeydown}>
+	<!-- Escape in the dialog does what a click here does. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="overlay" onclick={() => { if (!loading) ondismiss(); }}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			class="dialog"
@@ -134,6 +136,7 @@
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={handleKeydown}
 			bind:this={dialogEl}
+			use:returnFocus
 		>
 			<h2 id="dialog-title" class="dialog-title">{title}</h2>
 			<div id="dialog-message" class="dialog-message">

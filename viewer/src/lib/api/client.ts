@@ -463,7 +463,8 @@ export async function createTask(
 	corpusId: string,
 	label: string,
 	folioIri?: string,
-	parentTaskId?: string
+	parentTaskId?: string,
+	isProcedural = false
 ): Promise<TaskDetailResponse | { error: string }> {
 	return request<TaskDetailResponse>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks`,
@@ -474,6 +475,7 @@ export async function createTask(
 				label,
 				folio_iri: folioIri,
 				parent_task_id: parentTaskId,
+				is_procedural: isProcedural,
 			}),
 		}
 	);
