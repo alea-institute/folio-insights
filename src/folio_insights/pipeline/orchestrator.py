@@ -43,6 +43,7 @@ from folio_insights.pipeline.stages.base import (
     InsightsJob,
     InsightsPipelineStage,
 )
+from folio_insights.pipeline.unit_ids import previous_units, settle_unit_ids
 
 logger = logging.getLogger(__name__)
 
@@ -381,6 +382,7 @@ class PipelineOrchestrator:
 
         job.metadata.pop(SOURCES, None)
         merge_carried_units(job)  # a custom stage list may have no deduplicator
+        job = settle_unit_ids(job, previous_units(corpus_dir))
 
         # LLM accounting for the run report: per-task calls/tokens and the template hashes the
         # run actually used (no prompts, no unit text, no credentials).
