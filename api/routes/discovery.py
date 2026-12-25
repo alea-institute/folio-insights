@@ -816,6 +816,28 @@ async def _reparent(
     )
 
 
+async def _move_contradictions(db: Any, corpus_id: str, source: str, target: str) -> None:
+    """Give ``target`` the contradictions of ``source``, before ``source`` goes away.
+
+    Both may hold the same pair of units, and a task holds a pair once. A resolved row then wins
+    over an open one, and otherwise the target's own row stays.
+    """
+    await db.execute(
+        "DELETE FROM contradictions WHERE task_id = ? AND corpus_name = ? AND resolution IS NULL "
+        "AND EXISTS (SELECT 1 FROM contradictions s WHERE s.task_id = ? "
+        "AND s.corpus_name = contradictions.corpus_name AND s.resolution IS NOT NULL "
+        "AND s.unit_id_a = contradictions.unit_id_a AND s.unit_id_b = contradictions.unit_id_b)",
+        (target, corpus_id, source),
+    )
+    await db.execute(
+        "UPDATE OR IGNORE contradictions SET task_id = ? WHERE task_id = ? AND corpus_name = ?",
+        (target, source, corpus_id),
+    )
+    await db.execute(
+        "DELETE FROM contradictions WHERE task_id = ? AND corpus_name = ?", (source, corpus_id)
+    )
+
+
 @router.post("/corpus/{corpus_id}/tasks/hierarchy-edit")
 async def hierarchy_edit(
     corpus_id: str, body: HierarchyEditRequest, request: Request
@@ -905,10 +927,7 @@ async def hierarchy_edit(
                     (parents[body.source_task_id], now, body.target_task_id, corpus_id),
                 )
             await _reparent(db, corpus_id, body.source_task_id, body.target_task_id, now)
-            await db.execute(
-                "UPDATE contradictions SET task_id = ? WHERE task_id = ? AND corpus_name = ?",
-                (body.target_task_id, body.source_task_id, corpus_id),
-            )
+            await _move_contradictions(db, corpus_id, body.source_task_id, body.target_task_id)
             # Delete the merged task
             await db.execute(
                 "DELETE FROM task_decisions WHERE task_id = ? AND corpus_name = ?",

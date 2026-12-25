@@ -269,6 +269,32 @@ async def test_merging_a_parent_keeps_its_children_and_contradictions(
         assert db.execute("SELECT parent_task_id FROM task_decisions WHERE task_id='task-b'").fetchone() == (None,)
 
 
+@pytest.mark.parametrize("source, target, kept", [
+    (None, None, None),
+    ("keep_a", None, "keep_a"),  # the reviewer's answer survives the merge
+    (None, "keep_b", "keep_b"),
+    ("keep_a", "keep_b", "keep_b"),
+])
+async def test_merging_two_tasks_with_the_same_contradiction_keeps_one(
+    client: AsyncClient, configure_tmp_output: Path,
+    source: str | None, target: str | None, kept: str | None,
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    import sqlite3
+
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        db.executemany(
+            "INSERT INTO contradictions (task_id, unit_id_a, unit_id_b, nli_score, "
+            "contradiction_type, corpus_name, resolution) VALUES (?, 'unit-001', ?, 0.9, 'full', ?, ?)",
+            [("task-b", "unit-002", corpus_id, source), ("task-a", "unit-002", corpus_id, target),
+             ("task-b", "unit-003", corpus_id, None)])
+    assert (await _edit(client, corpus_id, "merge", "task-b", "task-a")).status_code == 200
+    with sqlite3.connect(configure_tmp_output / corpus_id / "review.db") as db:
+        assert db.execute("SELECT task_id, unit_id_b, resolution FROM contradictions "
+                          "ORDER BY unit_id_b").fetchall() == [
+            ("task-a", "unit-002", kept), ("task-a", "unit-003", None)]
+
+
 async def test_deleting_a_task_moves_its_children_up(
     client: AsyncClient, configure_tmp_output: Path
 ):
