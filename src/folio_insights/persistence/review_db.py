@@ -247,8 +247,9 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
 
     Creates the database and schema when absent. Re-runs upsert: only machine-owned
     columns change, so a reviewer's ``status``, ``edited_label`` and notes survive
-    (``ON CONFLICT ... DO UPDATE``). ``job`` exposes ``task_hierarchy`` (``tasks`` and
-    ``task_unit_links``) and ``contradictions``.
+    (``ON CONFLICT ... DO UPDATE``). Tasks and links that an earlier run wrote, this run did
+    not find and nobody touched are removed (:func:`_remove_stale`). ``job`` exposes
+    ``task_hierarchy`` (``tasks`` and ``task_unit_links``) and ``contradictions``.
     """
     import aiosqlite
 
@@ -279,7 +280,8 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                         task.id,
                         corpus_name,
                         task.folio_iri,
-                        task.label,
+                        # An edited task shows the reviewer's label; this column is the machine's.
+                        task.metadata.get("machine_label") or task.label,
                         task.parent_task_id,
                         int(task.is_procedural),
                         task.canonical_order,
@@ -296,6 +298,7 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                         """,
                         (task_id, uid, corpus_name),
                     )
+            await _remove_stale(db, corpus_name, job)
 
         for c in job.contradictions:
             await db.execute(
@@ -321,6 +324,47 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.commit()
 
     logger.info("Persisted discovery results to review.db for corpus '%s'", corpus_name)
+
+
+async def _remove_stale(db: Any, corpus_name: str, job: Any) -> None:
+    """Drop an earlier run's rows that this run did not produce and no reviewer touched.
+
+    A task stays when it is decided, manual, edited, noted, moved, or above a task that stays.
+    Links go when they are the machine's own and the task was found without that unit, or the
+    unit no longer exists. Unresolved contradictions go with their task or units.
+    """
+    found = {t.id for t in job.task_hierarchy.tasks}
+    rows = list(await db.execute_fetchall(
+        "SELECT task_id, parent_task_id, status = 'unreviewed' AND NOT is_manual "
+        "AND COALESCE(edited_label, '') = '' AND COALESCE(reviewer_note, '') = '' "
+        "AND task_id NOT IN (SELECT source_task_id FROM hierarchy_edits WHERE corpus_name = ? "
+        "AND edit_type = 'move' AND source_task_id IS NOT NULL) "
+        "FROM task_decisions WHERE corpus_name = ?", (corpus_name, corpus_name)))
+    parent = {task_id: parent_id for task_id, parent_id, _untouched in rows}
+    keep: set[str] = set()
+    for task_id, _parent, untouched in rows:
+        at = task_id if task_id in found or not untouched else None
+        while at is not None and at in parent and at not in keep:
+            keep.add(at)
+            at = parent[at]
+    gone = [(t, corpus_name) for t in parent if t not in keep]
+    await db.executemany("DELETE FROM task_decisions WHERE task_id = ? AND corpus_name = ?", gone)
+
+    linked = {(t, u) for t, units in job.task_hierarchy.task_unit_links.items() for u in units}
+    units = {u.id for u in getattr(job, "knowledge_units", ())}
+    links = await db.execute_fetchall(
+        "SELECT id, task_id, unit_id FROM task_unit_links WHERE corpus_name = ? "
+        "AND assignment_source = 'discovery' AND NOT reviewed", (corpus_name,))
+    await db.executemany("DELETE FROM task_unit_links WHERE id = ?", [
+        (link_id,) for link_id, task_id, unit_id in links
+        if task_id not in keep or (units and unit_id not in units)
+        or (task_id in found and (task_id, unit_id) not in linked)])
+    disputes = await db.execute_fetchall(
+        "SELECT id, task_id, unit_id_a, unit_id_b FROM contradictions "
+        "WHERE corpus_name = ? AND resolution IS NULL", (corpus_name,))
+    await db.executemany("DELETE FROM contradictions WHERE id = ?", [
+        (row_id,) for row_id, task_id, a, b in disputes
+        if task_id not in keep or (units and not {a, b} <= units)])
 
 
 LEGACY_READ_ONLY_TRIGGERS_SQL = """\
