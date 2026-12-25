@@ -16,6 +16,7 @@ runs can continue from the last completed stage.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import logging
@@ -30,10 +31,20 @@ from typing import Any
 from folio_insights.config import Settings
 from folio_insights.llm.context import current_context
 from folio_insights.models.corpus import CorpusManifest
+from folio_insights.pipeline.carry_forward import (
+    EVIDENCE,
+    REPROCESS,
+    UNCHANGED,
+    merge_carried_units,
+    merge_llm_usage,
+    merge_run_evidence,
+    record_absorbed_sources,
+)
 from folio_insights.pipeline.stages.base import (
     InsightsJob,
     InsightsPipelineStage,
 )
+from folio_insights.pipeline.unit_ids import previous_units, settle_unit_ids
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +64,27 @@ async def notify_stage(progress: StageProgress | None, *args: Any) -> None:
     outcome = progress(*args)
     if inspect.isawaitable(outcome):
         await outcome
+
+
+#: ``job.metadata`` key in a checkpoint: which source files its run read. Checkpoints written
+#: before this key existed resume as they did then.
+SOURCES = "sources_sha256"
+#: ``job.metadata`` key in a checkpoint: the LLM usage of the run so far, for the run report.
+SPENT = "llm_spent"
+
+
+def _sources_digest(source_dir: Path, output_root: Path) -> str:
+    """Identify the source files a run reads, by relative path and content."""
+    from folio_insights.pipeline.stages.ingestion import source_files
+
+    root = source_dir.resolve()
+    digest = hashlib.sha256()
+    for path in source_files(root, output_root):
+        with path.open("rb") as handle:
+            content = hashlib.file_digest(handle, "sha256").hexdigest()
+        digest.update(f"{path.relative_to(root).as_posix()}\0{content}\n".encode(
+            "utf-8", "surrogateescape"))
+    return digest.hexdigest()
 
 
 class PipelineCheckpoint:
@@ -239,7 +271,8 @@ class PipelineOrchestrator:
         Args:
             source_dir: Directory containing source files to process.
             corpus_name: Name of the corpus (default from settings).
-            resume: Whether to resume from checkpoints if available.
+            resume: Whether to resume from checkpoints and keep the units of unchanged
+                sources. False processes every source again.
             checkpoint_dir: Where stage checkpoints live (default ``<corpus>/checkpoints``).
                 Queued jobs use a job-scoped directory so a retry resumes its own run.
             progress: Stage-boundary callback (see :data:`StageProgress`); the durable job
@@ -254,11 +287,15 @@ class PipelineOrchestrator:
         if not corpus_dir.is_relative_to(output_root):
             raise ValueError("Corpus path is outside the output directory")
 
+        sources = _sources_digest(source_dir, output_root)
+
         # Create initial job
         job = InsightsJob(
             corpus_name=corpus_name,
             source_dir=source_dir,
         )
+        if not resume:
+            job.metadata[REPROCESS] = True
 
         logger.info(
             "Starting pipeline for corpus '%s' from %s", corpus_name, source_dir
@@ -270,12 +307,16 @@ class PipelineOrchestrator:
 
         # Execute each stage in order
         total = len(self._stages)
+        spent: dict[str, Any] = {}  # by an attempt that stopped, in a process now gone
         for index, stage in enumerate(self._stages):
             stage_name = stage.name
 
             # Check for existing checkpoint
             if resume and PipelineCheckpoint.has_checkpoint(stage_name, corpus_dir, checkpoint_dir):
                 restored = PipelineCheckpoint.load(stage_name, corpus_dir, checkpoint_dir)
+                if restored is not None and restored.metadata.get(SOURCES, sources) != sources:
+                    logger.info("Sources changed since checkpoint %s; will re-run", stage_name)
+                    restored = None
                 if restored is not None:
                     if stage_name in {"distiller", "knowledge_classifier", "folio_tagger",
                                       "deduplicator"}:
@@ -288,6 +329,7 @@ class PipelineOrchestrator:
                     job = restored
                     # Template identities of stages run before the resume stay in the record.
                     current_context().merge_templates(job.metadata.get("llm_templates"))
+                    spent = job.metadata.get(SPENT, {})
                     logger.info(
                         "Resumed from checkpoint: %s (%d units)",
                         stage_name,
@@ -298,10 +340,20 @@ class PipelineOrchestrator:
 
             await notify_stage(progress, "start", stage_name, index, total, job)
 
+            # This stage's result replaces everything downstream: a later checkpoint belongs to
+            # an older run, and a resume must not reach it.
+            for stale in self._stages[index:]:
+                PipelineCheckpoint.invalidate(stale.name, corpus_dir, checkpoint_dir)
+
             # Execute stage
             stage_start = time.monotonic()
             try:
+                if stage_name == "deduplicator":
+                    merge_carried_units(job)
+                    before = list(job.units)
                 job = await stage.execute(job)
+                if stage_name == "deduplicator":
+                    record_absorbed_sources(job, before)
                 # A run-halting LLM condition (no credential, spend cap) is swallowed per call by
                 # the stage's own error handling; it must still stop the run here, before the
                 # degraded stage output is checkpointed, so a resume re-runs this stage.
@@ -318,26 +370,55 @@ class PipelineOrchestrator:
                 len(job.units),
             )
 
+            if job.metadata.pop(UNCHANGED, False):
+                # The output already describes these sources; rewriting it would only add risk.
+                await notify_stage(progress, "done", stage_name, index, total, job)
+                logger.info("Corpus '%s' is up to date (%d units)", corpus_name, len(job.units))
+                return job
+
+            job.metadata[SOURCES] = sources
             # Save checkpoint (with the template identities used so far, for resumes)
             job.metadata["llm_templates"] = {
                 **(job.metadata.get("llm_templates") or {}),
                 **current_context().templates_used,
             }
+            job.metadata[SPENT] = merge_llm_usage(current_context().usage_summary(), spent)
             PipelineCheckpoint.save(stage_name, job, corpus_dir, checkpoint_dir)
             await notify_stage(progress, "done", stage_name, index, total, job)
+
+        job.metadata.pop(SOURCES, None)
+        merge_carried_units(job)  # a custom stage list may have no deduplicator
+        # Taken before IDs settle: a unit processed again may get its old ID back, and then the
+        # earlier run's failures would look like its own.
+        carried_ids = {u.id for u in job.units}
+        job = settle_unit_ids(job, previous_units(corpus_dir))
 
         # LLM accounting for the run report: per-task calls/tokens and the template hashes the
         # run actually used (no prompts, no unit text, no credentials).
         current_context().merge_templates(job.metadata.get("llm_templates"))
-        llm_summary = current_context().usage_summary()
+        job.metadata.pop(SPENT, None)
+        llm_summary = merge_llm_usage(current_context().usage_summary(), spent)
         if llm_summary["calls"] or llm_summary["templates"]:
             job.metadata["llm"] = llm_summary
         if canary is not None:
             job.metadata["b5_canary"] = canary
+        if (carried := job.metadata.pop(EVIDENCE, None)) is not None:
+            evidence = merge_run_evidence(
+                job.metadata, carried["summary"], ran=carried["ran"],
+                carried_ids=carried_ids,
+            )
+            for key in ("folio_tagger", "llm", "llm_failures", "b5_canary"):
+                job.metadata.pop(key, None)
+            job.metadata.update(evidence)
 
         # Post-pipeline: confidence gating + output formatting
         pipeline_duration = time.monotonic() - pipeline_start
         await self._write_output(job, corpus_name, corpus_dir)
+        if checkpoint_dir is None:
+            # The manifest now records this run. Left behind, its checkpoints would replay it and
+            # hide new sources. (Queued jobs own their directory and remove it.)
+            for stage in self._stages:
+                PipelineCheckpoint.invalidate(stage.name, corpus_dir)
 
         logger.info(
             "Pipeline complete for '%s': %d units in %.1fs",
