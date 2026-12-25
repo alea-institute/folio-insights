@@ -401,11 +401,12 @@ async def recover_removed_labels(db_path: Path, corpus_name: str, discovery_json
     """Store the labels of tasks merged away before merges kept them.
 
     The last run's ``discovery.json`` still names those tasks. Call this before the next run
-    replaces that file. Without such a merge, nothing is written.
+    replaces that file. Without such a merge, nothing is written. A merge whose label the file
+    cannot give is logged: the next run may return its task. The message names no path.
     """
     import aiosqlite
 
-    if not (db_path.exists() and discovery_json.exists()):
+    if not db_path.exists():
         return
     async with aiosqlite.connect(str(db_path)) as db:
         tables = {r[0] for r in await db.execute_fetchall(
@@ -421,14 +422,21 @@ async def recover_removed_labels(db_path: Path, corpus_name: str, discovery_json
             (corpus_name,))} - kept
         if not missing:
             return
+        found: list[tuple[str, str, str]] = []
+        why = "comes from another run"
         try:
             hierarchy = json.loads(discovery_json.read_text(encoding="utf-8"))["task_hierarchy"]
             found = [(corpus_name, task["id"], label) for task in hierarchy["tasks"]
                      if task["id"] in missing
                      for label in (task["label"], task["metadata"].get("machine_label")) if label]
-        except (ValueError, KeyError, TypeError, AttributeError):
-            logger.warning("Cannot read %s; an older merge may come undone", discovery_json)
-            return
+        except FileNotFoundError:
+            why = "is missing"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            why = "cannot be read"
+        if lost := missing - {task_id for _corpus, task_id, _label in found}:
+            logger.warning(
+                "discovery.json of corpus '%s' %s; older merges that may come undone: %d",
+                corpus_name, why, len(lost))
         if found:
             await apply_schema(db, new_file=False)
             await db.executemany(
