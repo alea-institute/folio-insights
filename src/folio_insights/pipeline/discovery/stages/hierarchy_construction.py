@@ -69,13 +69,14 @@ class HierarchyConstructionStage(DiscoveryStage):
         for task in locked.values():
             task.metadata["knowledge_unit_ids"] = [
                 uid for uid in prior.links.get(task.id, []) if uid in unit_ids]
-        tasks = self._candidates_to_tasks(job.task_candidates, job.corpus_name, locked, prior)
+        tasks, merged_paths = self._candidates_to_tasks(
+            job.task_candidates, job.corpus_name, locked, prior)
         # Later stages may not change, or merge away, a task somebody decided.
         locked_ids |= {t.id for t in tasks if t.review_status == "rejected"}
         job.metadata["locked_task_ids"] = sorted(locked_ids)
 
         # 2. Build parent-child relationships from heading paths
-        self._build_heading_hierarchy(tasks, locked_ids)
+        self._build_heading_hierarchy(tasks, locked_ids, merged_paths)
 
         # 3. Build parent-child relationships from FOLIO concept hierarchy
         self._build_folio_hierarchy(tasks, locked_ids)
@@ -136,16 +137,17 @@ class HierarchyConstructionStage(DiscoveryStage):
         corpus_name: str,
         locked: dict[str, DiscoveredTask],
         prior: PriorDecisions,
-    ) -> list[DiscoveredTask]:
+    ) -> tuple[list[DiscoveredTask], dict[tuple[str, ...], str]]:
         """Convert TaskCandidates to DiscoveredTasks, one per label, plus every locked task.
 
         A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
         units and nothing else. A deleted label makes no task, and a merged one passes its units
-        to the task it was merged into.
+        to the task it was merged into. Also returns the heading path of each merged label, with
+        the task that now stands there: its subsections belong under that task.
         """
         tasks: dict[str, DiscoveredTask] = {}
         seen_labels: set[str] = set()
-        passed_on: list[tuple[str, list[str]]] = []
+        passed_on: list[tuple[str, TaskCandidate]] = []
 
         for candidate in candidates:
             key = label_key(candidate.label)
@@ -155,7 +157,7 @@ class HierarchyConstructionStage(DiscoveryStage):
 
             task_id = prior.known.get(key) or task_id_for(corpus_name, key)
             if (target := prior.merge_target(task_id)) != task_id:
-                passed_on.append((target, candidate.knowledge_unit_ids))
+                passed_on.append((target, candidate))
                 continue
             if prior.is_deleted(task_id, key):
                 continue
@@ -189,13 +191,18 @@ class HierarchyConstructionStage(DiscoveryStage):
 
         for task_id, task in locked.items():
             tasks.setdefault(task_id, task)
-        for target, unit_ids in passed_on:
+        merged_paths: dict[tuple[str, ...], str] = {}
+        for target, candidate in passed_on:
             if target in tasks:
-                _add_units(tasks[target], unit_ids)
-        return list(tasks.values())
+                _add_units(tasks[target], candidate.knowledge_unit_ids)
+            merged_paths[tuple(candidate.heading_path)] = target
+        return list(tasks.values()), merged_paths
 
     def _build_heading_hierarchy(
-        self, tasks: list[DiscoveredTask], locked_ids: set[str]
+        self,
+        tasks: list[DiscoveredTask],
+        locked_ids: set[str],
+        merged_paths: dict[tuple[str, ...], str],
     ) -> None:
         """Set parent-child relationships from heading_path metadata.
 
@@ -204,7 +211,7 @@ class HierarchyConstructionStage(DiscoveryStage):
         a child of "Ch.5".
         """
         # Build mapping: (heading_path prefix) -> task_id
-        path_to_task: dict[tuple[str, ...], str] = {}
+        path_to_task: dict[tuple[str, ...], str] = dict(merged_paths)
         for task in tasks:
             heading_path = task.metadata.get("heading_path", [])
             if heading_path:
