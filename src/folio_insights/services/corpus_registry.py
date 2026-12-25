@@ -12,6 +12,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
+from folio_insights.atomic_write import replacing
 from folio_insights.models.corpus import CorpusDocument, CorpusManifest
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,7 @@ class CorpusRegistry:
         manifest_path = output_dir / f"corpus-{self._manifest.name}.json"
 
         data = self._manifest.model_dump()
-        with open(manifest_path, "w") as f:
+        with replacing(manifest_path) as f:
             json.dump(data, f, indent=2)
 
         logger.info("Saved corpus manifest: %s", manifest_path)
@@ -135,10 +136,14 @@ class CorpusRegistry:
             logger.info("No existing manifest at %s, starting fresh", manifest_path)
             return registry
 
-        with open(manifest_path) as f:
-            data = json.load(f)
-
-        registry._manifest = CorpusManifest(**data)
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            registry._manifest = CorpusManifest(**data)
+        except (ValueError, TypeError):
+            # The manifest only saves work; an unreadable one must not block every later run.
+            logger.warning("Unreadable manifest %s; processing every source", manifest_path,
+                           exc_info=True)
+            return registry
         registry._hash_index = {
             doc.file_path: doc for doc in registry._manifest.documents
         }
