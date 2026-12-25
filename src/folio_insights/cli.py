@@ -371,7 +371,10 @@ def discover(
     # review.db holds reviewer decisions. Always pass it: a missing database reads as "no
     # approved decisions yet", and discovery creates or refreshes it so `export` can read it.
     db_path = output_path / corpus_name / "review.db"
-    orchestrator = TaskDiscoveryOrchestrator(settings, db_path=db_path)
+    orchestrator = TaskDiscoveryOrchestrator(
+        settings, db_path=db_path, cluster_threshold=cluster_threshold,
+        contradiction_threshold=contradiction_threshold,
+    )
 
     click.echo(f"Discovering tasks for corpus: {corpus_name}")
     click.echo(f"Source: {extraction_path}")
