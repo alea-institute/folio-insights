@@ -2,7 +2,8 @@
 	import { resolveContradiction, type ContradictionResponse } from '$lib/api/client';
 	import { isSelected, selectedCorpus } from '$lib/stores/corpus';
 	import { reportFailure } from '$lib/stores/notice';
-	import { selectedContradictionId, loadContradictions, taskAnnouncement } from '$lib/stores/tasks';
+	import { selectedContradictionId, loadContradictions, reloadTasks, taskAnnouncement } from '$lib/stores/tasks';
+	import { offerUndo, saved } from '$lib/stores/undo';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
 
 	let { contradiction }: { contradiction: ContradictionResponse } = $props();
@@ -33,15 +34,16 @@
 		resolving = true;
 
 		const resolvedText = resolution === 'merge' ? mergeText : undefined;
-		const result = await resolveContradiction(
+		const result = await saved(resolveContradiction(
 			corpus.id,
 			contradiction.id,
 			resolution,
 			resolvedText
-		);
+		));
 
 		if (!('error' in result)) {
 			$taskAnnouncement = `Contradiction resolved: ${resolution}`;
+			offerUndo(corpus.id, result.undo_id, 'Contradiction resolved', () => reloadTasks(corpus.id));
 			$selectedContradictionId = null;
 			showMergeEditor = false;
 			mergeText = '';

@@ -138,11 +138,12 @@ class Reviewer:
         await self.api("POST", f"/corpus/{NAME}/tasks/{task}/review",
                        {"status": status, "edited_label": edited})
 
-    async def put(self, kind: str, label: str, target: str) -> None:
+    async def put(self, kind: str, label: str, target: str) -> int:
         tasks = await self.tasks()
-        await self.api("POST", f"/corpus/{NAME}/tasks/hierarchy-edit", {
+        done = await self.api("POST", f"/corpus/{NAME}/tasks/hierarchy-edit", {
             "edit_type": kind, "source_task_id": tasks[label]["id"],
             "target_task_id": tasks[target]["id"]})
+        return done["undo_id"]
 
     async def decide_unit(self, text: str, status: str, edited: str | None = None) -> None:
         await self.api("POST", f"/units/{unit_id(text)}/review?corpus={NAME}",
@@ -198,6 +199,22 @@ CHANGES = {
     "no headings": {(file,): [t for (f, *_), texts in FIRST.items() if f == file for t in texts]
                     for file in ("cross.md", "trial.md")},
 }
+
+
+@pytest.mark.parametrize("change", CHANGES)
+async def test_an_undone_merge_and_move_leave_no_trace(reviewed: Reviewer, change: str) -> None:
+    before = await reviewed.tasks()
+    for kind, target in (("merge", "Cross-Examination"), ("move", "Ethics")):
+        undo_id = await reviewed.put(kind, "Opening Statements", target)
+        assert await reviewed.tasks() != before
+        await reviewed.api("POST", f"/corpus/{NAME}/undo/{undo_id}")
+        assert await reviewed.tasks() == before
+
+    reviewed.extract(CHANGES[change])
+    await reviewed.discover()
+    kept = (await reviewed.tasks())["Opening Statements"]
+    assert (kept["status"], kept["parent"]) == ("edited", None)
+    assert {"Tell the jury one story.", "Promise only what you can prove."} <= kept["units"]
 
 
 @pytest.mark.parametrize("change", CHANGES)

@@ -9,6 +9,7 @@
 		loadTaskUnits,
 		loadContradictions,
 		loadDiscoveryStats,
+		reloadTasks,
 		discoveryStats,
 		submitTaskReview,
 		taskAnnouncement,
@@ -19,6 +20,7 @@
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import { clearNotice, readableError, reportFailure } from '$lib/stores/notice';
+	import { offerUndo, saved } from '$lib/stores/undo';
 	import { createTask, bulkApproveTasks } from '$lib/api/client';
 	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TaskTreeNode } from '$lib/api/client';
@@ -100,15 +102,17 @@
 
 	async function handleCreateTask(label: string, parentTaskId: string | null, taskType: string) {
 		if (!corpusId) return;
-		const result = await createTask(
-			corpusId, label, undefined, parentTaskId ?? undefined, taskType === 'procedural'
-		);
+		const corpus = corpusId;
+		const result = await saved(createTask(
+			corpus, label, undefined, parentTaskId ?? undefined, taskType === 'procedural'
+		));
 		if ('error' in result) {
 			createError = `Task not created. ${readableError(result.error)}`;
 			return;
 		}
 		createError = '';
 		$taskAnnouncement = `Task "${label}" created.`;
+		offerUndo(corpus, result.undo_id, `Task "${label}" created`, () => reloadTasks(corpus));
 		showManualTaskDialog = false;
 		const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
 		await loadTaskTree(corpusId, mode);
@@ -116,12 +120,15 @@
 
 	async function handleBulkApprove() {
 		if (!corpusId) return;
-		const result = await bulkApproveTasks(corpusId, undefined, 0.7);
+		const corpus = corpusId;
+		const result = await saved(bulkApproveTasks(corpus, undefined, 0.7));
 		if ('error' in result) {
 			reportFailure('Tasks not approved.', result.error);
 		} else {
 			clearNotice();
 			$taskAnnouncement = `${result.approved_count} high-confidence tasks approved.`;
+			offerUndo(corpus, result.undo_id, `${result.approved_count} high-confidence tasks approved`,
+				() => reloadTasks(corpus));
 			const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
 			await loadTaskTree(corpusId, mode);
 			await loadDiscoveryStats(corpusId);

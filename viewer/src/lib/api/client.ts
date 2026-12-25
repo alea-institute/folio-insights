@@ -149,13 +149,26 @@ export async function fetchUnits(
 // Review
 // ---------------------------------------------------------------------------
 
+/** A saved decision, with the ID that undoes it, or null when it changed nothing. */
+interface Undoable {
+	undo_id?: number | null;
+}
+
+/** Put back what one decision changed. 409 when something changed since. */
+export async function undoDecision(
+	corpusId: string,
+	undoId: number
+): Promise<{ undone: number } | { error: string }> {
+	return request(`${API_BASE}/api/v1/corpus/${corpusId}/undo/${undoId}`, { method: 'POST' });
+}
+
 export async function reviewUnit(
 	unitId: string,
 	status: string,
 	corpus: string,
 	editedText?: string,
 	note?: string
-): Promise<KnowledgeUnitResponse | { error: string }> {
+): Promise<(KnowledgeUnitResponse & Undoable) | { error: string }> {
 	return request<KnowledgeUnitResponse>(
 		`${API_BASE}/api/v1/units/${unitId}/review${qs({ corpus })}`,
 		{
@@ -170,7 +183,7 @@ export async function bulkApprove(
 	corpus: string,
 	unitIds?: string[],
 	confidenceMin?: number
-): Promise<{ approved_count: number; unit_ids: string[] } | { error: string }> {
+): Promise<{ approved_count: number; unit_ids: string[]; undo_id?: number | null } | { error: string }> {
 	return request(`${API_BASE}/api/v1/units/bulk-approve${qs({ corpus })}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
@@ -440,7 +453,7 @@ export async function reviewTask(
 	status: string,
 	editedLabel?: string,
 	note?: string
-): Promise<TaskDetailResponse | { error: string }> {
+): Promise<(TaskDetailResponse & Undoable) | { error: string }> {
 	return request<TaskDetailResponse>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks/${taskId}/review`,
 		{
@@ -455,7 +468,7 @@ export async function bulkApproveTasks(
 	corpusId: string,
 	taskIds?: string[],
 	confidenceMin?: number
-): Promise<{ approved_count: number; task_ids: string[] } | { error: string }> {
+): Promise<{ approved_count: number; task_ids: string[]; undo_id?: number | null } | { error: string }> {
 	return request(`${API_BASE}/api/v1/corpus/${corpusId}/tasks/bulk-approve`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
@@ -469,7 +482,7 @@ export async function createTask(
 	folioIri?: string,
 	parentTaskId?: string,
 	isProcedural = false
-): Promise<TaskDetailResponse | { error: string }> {
+): Promise<(TaskDetailResponse & Undoable) | { error: string }> {
 	return request<TaskDetailResponse>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/tasks`,
 		{
@@ -530,7 +543,7 @@ export async function resolveContradiction(
 	resolution: string,
 	resolvedText?: string,
 	note?: string
-): Promise<ContradictionResponse | { error: string }> {
+): Promise<(ContradictionResponse & Undoable) | { error: string }> {
 	return request<ContradictionResponse>(
 		`${API_BASE}/api/v1/corpus/${corpusId}/contradictions/${contradictionId}/resolve`,
 		{

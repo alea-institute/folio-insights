@@ -207,6 +207,15 @@ CREATE TABLE IF NOT EXISTS contradictions (
     UNIQUE(unit_id_a, unit_id_b, task_id)
 );
 
+CREATE TABLE IF NOT EXISTS undo_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    corpus_name TEXT NOT NULL,
+    changes TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    undone_at TEXT,
+    undone_by TEXT
+);
+
 CREATE TABLE IF NOT EXISTS source_authority (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     corpus_name TEXT NOT NULL,

@@ -14,6 +14,7 @@ import {
 import { newestLoad } from '$lib/latest';
 import { isSelected, onCorpusChange } from './corpus';
 import { clearNotice, reportFailure } from './notice';
+import { offerUndo, saved } from './undo';
 import { confidenceFilter, selectedConcept, treeData } from './tree';
 
 /** Knowledge units for the currently selected concept. */
@@ -119,7 +120,7 @@ export async function submitReview(
 		)
 	);
 
-	const result = await apiReviewUnit(unitId, status, corpus, editedText, note);
+	const result = await saved(apiReviewUnit(unitId, status, corpus, editedText, note));
 	if ('error' in result) {
 		if (before && isSelected(corpus)) units.update((list) => list.map((u) => (u.id === unitId ? before : u)));
 		reportFailure(status === 'edited' ? 'Edit not saved.' : 'Decision not saved.', result.error);
@@ -134,6 +135,7 @@ export async function submitReview(
 
 	// Announce for screen readers
 	announcement.set(`Unit ${status}`);
+	offerUndo(corpus, result.undo_id, `Unit ${status}`, () => reloadUnits(corpus, unitId));
 
 	// Refresh stats
 	if (isSelected(corpus)) await refreshStats(corpus);
@@ -144,19 +146,26 @@ export const unitsApproved = (count: number) => `${count} unit${count === 1 ? ''
 
 /** Approve every high-confidence unit nobody has decided on, then show the result. */
 export async function approveAllHigh(corpus: string): Promise<void> {
-	const result = await bulkApprove(corpus, undefined, 0.8);
+	const result = await saved(bulkApprove(corpus, undefined, 0.8));
 	if ('error' in result) {
 		reportFailure('Units not approved.', result.error);
 		return;
 	}
 	clearNotice();
 	announcement.set(unitsApproved(result.approved_count));
-	if (!isSelected(corpus)) return;
+	offerUndo(corpus, result.undo_id, unitsApproved(result.approved_count), () => reloadUnits(corpus));
+	if (isSelected(corpus)) await reloadUnits(corpus);
+}
+
+/** Load the shown units and the totals again. `unitId`, if shown, gets the selection. */
+async function reloadUnits(corpus: string, unitId?: string): Promise<void> {
 	await refreshStats(corpus);
 	const concept = get(selectedConcept);
 	if (concept) {
 		const band = get(confidenceFilter);
 		await loadUnits(corpus, concept.iri, band === 'all' ? undefined : band);
+		const unit = get(units).find((u) => u.id === unitId);
+		if (unit) selectedUnit.set(unit);
 	}
 }
 
