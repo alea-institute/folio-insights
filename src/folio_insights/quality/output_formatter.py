@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from folio_insights.atomic_write import replacing
 from folio_insights.models.corpus import CorpusManifest
 from folio_insights.models.knowledge_unit import KnowledgeUnit
 
@@ -205,7 +206,7 @@ class OutputFormatter:
 
         for filename, data in files.items():
             file_path = corpus_dir / filename
-            with open(file_path, "w", encoding="utf-8") as f:
+            with replacing(file_path) as f:
                 json.dump(data, f, indent=2, ensure_ascii=False, default=str)
             logger.info("Wrote %s", file_path)
 
