@@ -127,10 +127,12 @@ class DiscoveryCheckpoint:
         return checkpoint_path.exists()
 
     @staticmethod
-    def invalidate(stage_name: str, output_dir: Path) -> None:
+    def invalidate(
+        stage_name: str, output_dir: Path, checkpoint_dir: Path | None = None
+    ) -> None:
         """Delete a discovery checkpoint file if it exists."""
         checkpoint_path = (
-            Path(output_dir) / "discovery_checkpoints" / f"{stage_name}.json"
+            _discovery_checkpoint_dir(output_dir, checkpoint_dir) / f"{stage_name}.json"
         )
         if checkpoint_path.exists():
             checkpoint_path.unlink()
@@ -341,6 +343,10 @@ class TaskDiscoveryOrchestrator:
 
             await notify_stage(progress, "start", stage_name, index, total, job)
 
+            # A later checkpoint belongs to an older run; a resume must not reach it.
+            for stale in self._stages[index:]:
+                DiscoveryCheckpoint.invalidate(stale.name, corpus_dir, checkpoint_dir)
+
             # Execute stage
             stage_start = time.monotonic()
             try:
@@ -368,6 +374,10 @@ class TaskDiscoveryOrchestrator:
         # 6. Write output files
         pipeline_duration = time.monotonic() - pipeline_start
         self._write_output(job, corpus_dir, diff)
+        if checkpoint_dir is None:
+            # Left behind, a finished run's checkpoints would replay it over a newer extraction.
+            for stage in self._stages:
+                DiscoveryCheckpoint.invalidate(stage.name, corpus_dir)
 
         # 6b. Persist to review.db so `export` and the reviewer UI can read the results (B4).
         #     A failure is reported loudly (log and stderr): without the database, `export`

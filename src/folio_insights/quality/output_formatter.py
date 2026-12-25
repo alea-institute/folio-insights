@@ -83,6 +83,11 @@ class OutputFormatter:
                 "documents_processed": len(corpus.documents),
                 "folio_concepts_used": len(folio_iris),
                 "dedup_count": metadata.get("dedup_count", 0),
+                # Unit ID -> other sources whose units deduplication folded into it. The next run
+                # processes those sources again if this unit goes.
+                # Absent when this run did not record it, which the next run treats as unknown.
+                **({"absorbed_sources": metadata["absorbed_sources"]}
+                   if "absorbed_sources" in metadata else {}),
                 # Deterministic-IRI provenance (B5): "degraded" means the entity-ruler path was
                 # unavailable and tags came from the LLM/semantic paths only.
                 "folio_tagger": metadata.get("folio_tagger", {}),
