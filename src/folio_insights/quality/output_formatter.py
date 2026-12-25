@@ -81,6 +81,9 @@ class OutputFormatter:
             "units": [u.model_dump() for u in units],
             "summary": {
                 "documents_processed": len(corpus.documents),
+                # Source (relative to its folder) -> why it gave no text; absent when none failed.
+                **({"failed_sources": metadata["failed_sources"]}
+                   if metadata.get("failed_sources") else {}),
                 "folio_concepts_used": len(folio_iris),
                 "dedup_count": metadata.get("dedup_count", 0),
                 # Unit ID -> other sources whose units deduplication folded into it. The next run
