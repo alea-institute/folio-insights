@@ -47,6 +47,39 @@ def _sources_dir(corpus_id: str) -> Path:
     return _corpus_dir(corpus_id) / "sources"
 
 
+def _source_files(corpus_id: str) -> list[Path]:
+    """The corpus's source files. A ZIP keeps its folders, and extraction reads those too.
+    Leaves out what macOS adds to a ZIP."""
+    sources = _sources_dir(corpus_id)
+    return sorted(
+        f for f in sources.rglob("*")
+        if f.is_file() and not f.name.startswith(".")
+        and "__MACOSX" not in f.relative_to(sources).parts
+    )
+
+
+def _file_results(corpus_id: str) -> dict[str, tuple[str, str | None]]:
+    """What the last finished run did with each source: relative name -> (status, reason)."""
+    from api.main import get_extraction_data
+
+    corpus = _corpus_dir(corpus_id)
+    try:
+        manifest = json.loads((corpus / f"corpus-{corpus_id}.json").read_text(encoding="utf-8"))
+        ran_at = (corpus / "extraction.json").stat().st_mtime_ns
+    except (OSError, ValueError):
+        return {}
+    prefix = f"{corpus_id}/sources/"
+    results: dict[str, tuple[str, str | None]] = {
+        doc["file_path"].removeprefix(prefix): ("complete", None) for doc in manifest["documents"]
+    }
+    summary = get_extraction_data(corpus_id).get("summary") or {}
+    for name, reason in (summary.get("failed_sources") or {}).items():
+        results[name] = ("error", reason)
+    # A file uploaded after that run is new to it, whatever its name.
+    return {name: result for name, result in results.items()
+            if (path := _sources_dir(corpus_id) / name).is_file() and path.stat().st_mtime_ns <= ran_at}
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -113,8 +146,7 @@ def _read_corpus_info(corpus_id: str) -> CorpusInfo:
         raise HTTPException(status_code=404, detail=f"Corpus '{corpus_id}' not found")
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    sources = _sources_dir(corpus_id)
-    file_count = len([f for f in sources.iterdir() if f.is_file()]) if sources.exists() else 0
+    file_count = len(_source_files(corpus_id))
     processing_status, last_processed = _processing_state(corpus_id, meta["created_at"])
 
     return CorpusInfo(
@@ -217,21 +249,25 @@ async def delete_corpus(corpus_id: str) -> None:
 
 @router.get("/corpora/{corpus_id}/files")
 async def list_corpus_files(corpus_id: str) -> list[dict]:
-    """List files in a corpus source directory."""
+    """List a corpus's source files, and what the last run did with each."""
     meta_path = _corpus_meta_path(corpus_id)
     if not meta_path.exists():
         raise HTTPException(status_code=404, detail=f"Corpus '{corpus_id}' not found")
 
-    sources = _sources_dir(corpus_id)
-    if not sources.exists():
-        return []
+    return await asyncio.to_thread(_list_files, corpus_id)
 
+
+def _list_files(corpus_id: str) -> list[dict]:
+    results = _file_results(corpus_id)
     files = []
-    for f in sorted(sources.iterdir()):
-        if f.is_file():
-            files.append({
-                "filename": f.name,
-                "size_bytes": f.stat().st_size,
-                "format": f.suffix.lstrip(".") or "unknown",
-            })
+    for f in _source_files(corpus_id):
+        name = f.relative_to(_sources_dir(corpus_id)).as_posix()
+        status, error = results.get(name, ("pending", None))
+        files.append({
+            "filename": name,
+            "size_bytes": f.stat().st_size,
+            "format": f.suffix.lstrip(".") or "unknown",
+            "status": status,
+            "error": error,
+        })
     return files

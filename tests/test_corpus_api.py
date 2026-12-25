@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -229,3 +230,37 @@ async def test_a_pre_queue_job_file_still_counts_until_a_job_runs(
 
     _enqueue()
     assert (await _status(client))[0] == "pending"
+
+
+async def test_files_in_folders_are_counted_and_listed(client: AsyncClient, configure_tmp_output: Path):
+    """A ZIP keeps its folders, and extraction reads the files in them."""
+    await client.post("/api/v1/corpora", json={"name": "Test Corpus"})
+    sources = configure_tmp_output / "test-corpus" / "sources"
+    for name in ("top.md", "exhibits/a.md", "__MACOSX/exhibits/._a.md", "exhibits/.DS_Store"):
+        (sources / name).parent.mkdir(parents=True, exist_ok=True)
+        (sources / name).write_text("x")
+    files = (await client.get("/api/v1/corpora/test-corpus/files")).json()
+    assert [f["filename"] for f in files] == ["exhibits/a.md", "top.md"]
+    assert (await client.get("/api/v1/corpora/test-corpus")).json()["file_count"] == 2
+
+
+async def test_files_say_what_the_last_run_did(client: AsyncClient, configure_tmp_output: Path):
+    await client.post("/api/v1/corpora", json={"name": "Test Corpus"})
+    corpus = configure_tmp_output / "test-corpus"
+    for name in ("read.md", "scan.pdf", "changed.md", "new.md"):
+        (corpus / "sources" / name).write_text("x")
+    documents = [{"file_path": f"test-corpus/sources/{n}"} for n in ("read.md", "changed.md", "gone.md")]
+    (corpus / "corpus-test-corpus.json").write_text(json.dumps({"documents": documents}))
+    extraction = corpus / "extraction.json"
+    extraction.write_text(json.dumps(
+        {"units": [], "summary": {"failed_sources": {"scan.pdf": "no text could be read"}}}))
+    ran_at = extraction.stat().st_mtime
+    os.utime(corpus / "sources" / "changed.md", (ran_at + 5, ran_at + 5))
+    api_main.load_extraction("test-corpus")
+
+    files = (await client.get("/api/v1/corpora/test-corpus/files")).json()
+
+    assert {f["filename"]: (f["status"], f["error"]) for f in files} == {
+        "read.md": ("complete", None), "scan.pdf": ("error", "no text could be read"),
+        "changed.md": ("pending", None), "new.md": ("pending", None),
+    }
