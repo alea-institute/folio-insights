@@ -266,6 +266,8 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.execute("BEGIN IMMEDIATE")
         parent_of_gone, merged = await _gone_tasks(db, corpus_name, job)
         links: dict[str, list[str]] = {}
+        # No heading or cluster claims these: a link to one says only that the task was nearest.
+        strays = set(job.task_hierarchy.orphan_unit_ids) if job.task_hierarchy else set()
 
         if job.task_hierarchy:
             for task in job.task_hierarchy.tasks:
@@ -310,10 +312,14 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                 for uid in unit_ids:
                     await db.execute(
                         """
-                        INSERT OR IGNORE INTO task_unit_links (task_id, unit_id, corpus_name)
-                        VALUES (?, ?, ?)
+                        INSERT INTO task_unit_links
+                            (task_id, unit_id, corpus_name, assignment_source)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(task_id, unit_id) DO UPDATE SET
+                            assignment_source = excluded.assignment_source
+                        WHERE assignment_source IN ('discovery', 'orphan')
                         """,
-                        (task_id, uid, corpus_name),
+                        (task_id, uid, corpus_name, "orphan" if uid in strays else "discovery"),
                     )
             await _remove_stale(db, corpus_name, job, links, set(parent_of_gone))
 
@@ -410,7 +416,7 @@ async def _remove_stale(
     units = {u.id for u in getattr(job, "knowledge_units", ())}
     links = await db.execute_fetchall(
         "SELECT id, task_id, unit_id FROM task_unit_links WHERE corpus_name = ? "
-        "AND assignment_source = 'discovery' AND NOT reviewed", (corpus_name,))
+        "AND assignment_source IN ('discovery', 'orphan') AND NOT reviewed", (corpus_name,))
     await db.executemany("DELETE FROM task_unit_links WHERE id = ?", [
         (link_id,) for link_id, task_id, unit_id in links
         if task_id not in keep or (units and unit_id not in units)

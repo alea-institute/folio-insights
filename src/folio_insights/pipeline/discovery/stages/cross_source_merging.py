@@ -86,6 +86,8 @@ class CrossSourceMergingStage(DiscoveryStage):
                 if canonical_id not in task_ids:
                     task_ids.append(canonical_id)
 
+            canonical.has_orphans |= merged.has_orphans
+
             # Merge source signals
             for signal in merged.source_signals:
                 if signal not in canonical.source_signals:
