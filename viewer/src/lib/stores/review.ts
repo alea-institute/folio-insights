@@ -140,6 +140,8 @@ export async function submitReview(
 	return true;
 }
 
+export const unitsApproved = (count: number) => `${count} unit${count === 1 ? '' : 's'} approved`;
+
 /** Approve every high-confidence unit nobody has decided on, then show the result. */
 export async function approveAllHigh(corpus: string): Promise<void> {
 	const result = await bulkApprove(corpus, undefined, 0.8);
@@ -148,7 +150,7 @@ export async function approveAllHigh(corpus: string): Promise<void> {
 		return;
 	}
 	clearNotice();
-	announcement.set(`${result.approved_count} units approved`);
+	announcement.set(unitsApproved(result.approved_count));
 	if (!isSelected(corpus)) return;
 	await refreshStats(corpus);
 	const concept = get(selectedConcept);

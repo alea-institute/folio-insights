@@ -375,3 +375,17 @@ async def test_bulk_approve_counts_only_tasks_that_exist(
     resp = await client.post(f"/api/v1/corpus/{corpus_id}/tasks/bulk-approve",
                              json={"task_ids": ["task-a", "unit-001"]})
     assert (resp.json()["approved_count"], resp.json()["task_ids"]) == (1, ["task-a"])
+
+
+async def test_a_tasks_units_carry_their_review_decisions(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The Tasks page filters, colors, and approves units by this state."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    url = f"/api/v1/corpus/{corpus_id}/tasks/task-a/units"
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("unreviewed", None)
+    await client.post("/api/v1/units/unit-001/review", params={"corpus": corpus_id},
+                      json={"status": "edited", "edited_text": "Better."})
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("edited", "Better.")
