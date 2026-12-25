@@ -565,7 +565,8 @@ async def review_task(
             """
             UPDATE task_decisions SET
                 status = ?,
-                edited_label = ?,
+                -- No label in the request means no new edit, not that the old one goes.
+                edited_label = COALESCE(?, edited_label),
                 reviewer_note = ?,
                 reviewed_at = ?,
                 updated_at = ?,

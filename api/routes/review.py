@@ -250,7 +250,8 @@ async def review_unit(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(unit_id) DO UPDATE SET
                 status = excluded.status,
-                edited_text = excluded.edited_text,
+                -- No text in the request means no new edit, not that the old one goes.
+                edited_text = COALESCE(excluded.edited_text, edited_text),
                 reviewer_note = excluded.reviewer_note,
                 reviewed_at = excluded.reviewed_at,
                 updated_at = excluded.updated_at,

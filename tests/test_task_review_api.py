@@ -245,3 +245,18 @@ async def test_source_authority_upsert(
     # Verify only one entry
     list_resp2 = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
     assert len(list_resp2.json()) == 1
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+async def test_a_later_decision_keeps_the_reviewers_label(
+    client: AsyncClient, configure_tmp_output: Path, status: str
+):
+    """Approving a relabelled task approves the new label; it must not bring the old one back."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    url = f"/api/v1/corpus/{corpus_id}/tasks/task-a/review"
+    for body in ({"status": "edited", "edited_label": "Better label"}, {"status": status}):
+        resp = await client.post(url, json=body)
+    assert (resp.json()["review_status"], resp.json()["label"]) == (status, "Better label")
+
+    resp = await client.post(url, json={"status": "edited", "edited_label": "Best label"})
+    assert resp.json()["label"] == "Best label"
