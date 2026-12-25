@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -60,6 +60,7 @@ def _mint_cluster_id(term: str, frameworks: list[str]) -> str:
 
 def compute_cluster_centroids(
     shards_by_framework: dict[str, list["ShardFixture"]],
+    encoder: Any | None = None,
 ) -> dict[str, np.ndarray]:
     """Compute per-framework centroid of axiom_summary embeddings.
 
@@ -77,7 +78,7 @@ def compute_cluster_centroids(
     # lazy-singleton discipline (assumption A8 from 01-CONTEXT).
     from folio_insights.services.boundary.semantic import _get_model
 
-    model = _get_model("all-MiniLM-L6-v2")
+    model = encoder if encoder is not None else _get_model("all-MiniLM-L6-v2")
     centroids: dict[str, np.ndarray] = {}
     for framework, shards in shards_by_framework.items():
         axioms = [s.axiom_summary for s in shards]  # NOT extracted_text (Pitfall 1)
@@ -113,7 +114,9 @@ def _pairwise_cosine_distances(
     return out
 
 
-def build_prototype_cluster(shards: list["ShardFixture"]) -> PrototypeCluster:
+def build_prototype_cluster(
+    shards: list["ShardFixture"], *, encoder: Any | None = None
+) -> PrototypeCluster:
     """Group shards by framework, compute centroids + pairwise distances.
 
     Assumes all shards share the same `term`. The cluster_id is minted from
@@ -125,7 +128,7 @@ def build_prototype_cluster(shards: list["ShardFixture"]) -> PrototypeCluster:
     term = shards[0].term if shards else ""
     for s in shards:
         grouped.setdefault(s.framework, []).append(s)
-    centroids = compute_cluster_centroids(grouped)
+    centroids = compute_cluster_centroids(grouped, encoder)
     distances = _pairwise_cosine_distances(centroids)
     cluster_id = _mint_cluster_id(term, list(grouped.keys()))
     return PrototypeCluster(
