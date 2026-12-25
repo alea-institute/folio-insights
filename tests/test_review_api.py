@@ -501,3 +501,16 @@ def test_confidence_filter(client: TestClient):
     low_units = resp_low.json()
     assert len(low_units) == 1
     assert low_units[0]["id"] == "unit-004"
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+def test_a_later_decision_keeps_the_reviewers_edit(client: TestClient, status: str):
+    """Approving an edited unit approves the edit; it must not erase the only copy of it."""
+    for body in ({"status": "edited", "edited_text": "Better text."}, {"status": status}):
+        resp = client.post("/api/v1/units/unit-001/review", params={"corpus": "default"}, json=body)
+    assert resp.json()["review_status"] == status
+    assert resp.json()["edited_text"] == "Better text."
+
+    resp = client.post("/api/v1/units/unit-001/review", params={"corpus": "default"},
+                       json={"status": "edited", "edited_text": "Best text."})
+    assert resp.json()["edited_text"] == "Best text."
