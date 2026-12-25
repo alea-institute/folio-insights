@@ -47,7 +47,7 @@ EXTRACTION = {
         {
             "id": "unit-demo-001",
             "text": "Always prepare witnesses thoroughly before direct examination.",
-            "unit_type": "best_practice",
+            "unit_type": "advice",
             "source_file": "demo-advocacy.md",
             "confidence": 0.92,
             "folio_tags": [{

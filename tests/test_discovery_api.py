@@ -83,7 +83,7 @@ async def _setup_corpus_with_extraction(
             {
                 "id": "unit-002",
                 "text": "File motions early.",
-                "unit_type": "best_practice",
+                "unit_type": "advice",
                 "source_file": "motion.md",
                 "confidence": 0.85,
                 "folio_tags": [],

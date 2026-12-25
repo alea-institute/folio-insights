@@ -53,7 +53,7 @@ async def _seed_corpus_with_approved_tasks(
             {
                 "id": "unit-001",
                 "text": "Always prepare witnesses before direct examination.",
-                "unit_type": "best_practice",
+                "unit_type": "advice",
                 "source_file": "trial-ch1.md",
                 "confidence": 0.92,
                 "folio_tags": [],

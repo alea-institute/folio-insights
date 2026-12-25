@@ -52,7 +52,7 @@ SAMPLE_UNITS_BY_TASK = {
         {
             "id": "unit-1",
             "text": "Always control the witness with leading questions",
-            "unit_type": "best_practice",
+            "unit_type": "advice",
             "confidence": 0.92,
             "source_file": "trial-advocacy-ch5.md",
             "novelty_score": 0.3,
@@ -78,7 +78,7 @@ SAMPLE_UNITS_BY_TASK = {
         {
             "id": "unit-4",
             "text": "Use prior inconsistent statements to impeach credibility",
-            "unit_type": "best_practice",
+            "unit_type": "advice",
             "confidence": 0.95,
             "source_file": "trial-advocacy-ch6.md",
             "novelty_score": 0.2,
@@ -735,3 +735,13 @@ class TestStaticAssets:
         g = Graph()
         g.parse(str(shapes_path), format="turtle")
         assert len(g) > 0
+
+
+def test_every_unit_type_has_its_place_in_the_exports() -> None:
+    from folio_insights.models.knowledge_unit import KnowledgeType
+    from folio_insights.services.owl_serializer import _UNIT_TYPE_TO_ANNOTATION
+    from folio_insights.services.task_exporter import _TYPE_DISPLAY_ORDER
+
+    types = {t.value for t in KnowledgeType}
+    assert {key for key, _label in _TYPE_DISPLAY_ORDER} == types | {"unknown"}
+    assert set(_UNIT_TYPE_TO_ANNOTATION) <= types
