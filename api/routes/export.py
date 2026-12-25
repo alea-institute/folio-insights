@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse, Res
 from pydantic import BaseModel
 
 from api.auth import WRITE_GUARD, require_operator
+from folio_insights.services.unit_decisions import UNIT_DECISIONS_SQL, apply_unit_decisions
 
 router = APIRouter(prefix="/api/v1", tags=["export"], dependencies=WRITE_GUARD)
 
@@ -42,10 +43,13 @@ def _output_dir() -> Path:
     return _output_dir
 
 
-async def _load_export_data(corpus_id: str) -> tuple[list[dict], dict[str, list[dict]], list[dict], dict]:
+async def _load_export_data(
+    corpus_id: str, *, drop_rejected: bool = False
+) -> tuple[list[dict], dict[str, list[dict]], list[dict], dict]:
     """Load task data from SQLite and extraction.json for export.
 
-    Returns (tasks, units_by_task, contradictions, metadata).
+    Returns (tasks, units_by_task, contradictions, metadata). Units carry the reviewer's text.
+    An export of approved tasks passes *drop_rejected* to leave rejected units out as well.
     """
     from api.main import get_db_for_corpus, get_extraction_data
 
@@ -89,7 +93,9 @@ async def _load_export_data(corpus_id: str) -> tuple[list[dict], dict[str, list[
 
         # Load extraction data for unit details
         data = get_extraction_data(corpus_id)
-        all_units = {u["id"]: u for u in data.get("units", [])}
+        extracted = data.get("units", [])
+        decisions = await db.execute_fetchall(UNIT_DECISIONS_SQL, (corpus_id,))
+        all_units = apply_unit_decisions(extracted, decisions, drop_rejected=drop_rejected)
 
         units_by_task: dict[str, list[dict]] = {}
         for tid, uids in task_unit_map.items():
@@ -116,7 +122,7 @@ async def _load_export_data(corpus_id: str) -> tuple[list[dict], dict[str, list[
         metadata = {
             "corpus": corpus_id,
             "total_tasks": len(tasks),
-            "total_units": len(all_units),
+            "total_units": len(extracted),
         }
 
         return tasks, units_by_task, contradictions, metadata
@@ -173,7 +179,8 @@ async def export_owl(corpus_id: str) -> Response:
     """Return OWL ontology as RDF/XML."""
     from src.folio_insights.services.task_exporter import TaskExporter
 
-    tasks, units_by_task, contradictions, metadata = await _load_export_data(corpus_id)
+    tasks, units_by_task, contradictions, metadata = await _load_export_data(
+        corpus_id, drop_rejected=True)
     approved = _get_approved_tasks(tasks)
     if not approved:
         raise HTTPException(status_code=404, detail="No approved tasks to export")
@@ -199,7 +206,8 @@ async def export_ttl(corpus_id: str) -> Response:
     """Return OWL ontology as Turtle."""
     from src.folio_insights.services.task_exporter import TaskExporter
 
-    tasks, units_by_task, contradictions, metadata = await _load_export_data(corpus_id)
+    tasks, units_by_task, contradictions, metadata = await _load_export_data(
+        corpus_id, drop_rejected=True)
     approved = _get_approved_tasks(tasks)
     if not approved:
         raise HTTPException(status_code=404, detail="No approved tasks to export")
@@ -225,7 +233,8 @@ async def export_jsonld(corpus_id: str) -> Response:
     """Return per-task JSON-LD chunks as JSONL."""
     from src.folio_insights.services.task_exporter import TaskExporter
 
-    tasks, units_by_task, _contradictions, _metadata = await _load_export_data(corpus_id)
+    tasks, units_by_task, _contradictions, _metadata = await _load_export_data(
+        corpus_id, drop_rejected=True)
     approved = _get_approved_tasks(tasks)
     if not approved:
         raise HTTPException(status_code=404, detail="No approved tasks to export")
@@ -253,7 +262,8 @@ async def export_validation(corpus_id: str) -> JSONResponse:
     from src.folio_insights.services.shacl_validator import SHACLValidator
     from src.folio_insights.services.task_exporter import TaskExporter
 
-    tasks, units_by_task, contradictions, metadata = await _load_export_data(corpus_id)
+    tasks, units_by_task, contradictions, metadata = await _load_export_data(
+        corpus_id, drop_rejected=True)
     approved = _get_approved_tasks(tasks)
     if not approved:
         raise HTTPException(status_code=404, detail="No approved tasks to export")
@@ -325,7 +335,8 @@ async def export_bundle(
     """
     from src.folio_insights.services.task_exporter import TaskExporter
 
-    tasks, units_by_task, contradictions, metadata = await _load_export_data(corpus_id)
+    tasks, units_by_task, contradictions, metadata = await _load_export_data(
+        corpus_id, drop_rejected=True)
     approved = _get_approved_tasks(tasks)
     if not approved:
         raise HTTPException(status_code=404, detail="No approved tasks to export")

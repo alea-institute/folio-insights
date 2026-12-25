@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -159,6 +160,7 @@ class SourceResolver:
     def __init__(self, sources_dir: str | Path | None) -> None:
         self.root = Path(sources_dir) if sources_dir is not None else None
         self._cache: dict[str, tuple[str | None, str]] = {}
+        self._stored: dict[str, str] | None = None
 
     def _candidates(self, key: str) -> list[Path]:
         out: list[Path] = []
@@ -220,7 +222,27 @@ class SourceResolver:
             return None, "no_sources_dir"
         # Any URI: its path (or opaque part, after the last ':') as a file in the directory.
         tail = unquote(parts.path or uri).lstrip("/").rsplit(":", 1)[-1]
-        return self.resolve_path(tail) if tail else (None, "source_unresolvable")
+        if not tail:
+            return None, "source_unresolvable"
+        found = self.resolve_path(tail)
+        if found[1] == "source_not_found" and not tail.isascii():
+            # The URI holds the composed name; the file may be stored under a decomposed one.
+            composed = Path(unicodedata.normalize("NFC", tail))
+            for name in (composed.as_posix(), composed.name):  # as in _candidates
+                if (stored := self._names().get(name)) is not None:
+                    return self.resolve_path(stored)
+        return found
+
+    def _names(self) -> dict[str, str]:
+        """Composed relative name -> the name as stored, for every file in the directory."""
+        if self._stored is None:
+            root = self.root
+            assert root is not None  # callers have a directory
+            self._stored = {
+                unicodedata.normalize("NFC", name): name
+                for name in sorted(p.relative_to(root).as_posix()
+                                   for p in root.rglob("*") if p.is_file())}
+        return self._stored
 
 
 # ── v1: UnitRun ───────────────────────────────────────────────────────────

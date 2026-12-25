@@ -102,7 +102,7 @@
 					<div class="unit-content">
 						<!-- Unit text -->
 						<p class="unit-text">
-							{#if unit.review_status === 'edited' && unit.edited_text}
+							{#if unit.edited_text}
 								{unit.edited_text}
 							{:else}
 								{unit.text}

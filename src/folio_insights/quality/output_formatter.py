@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from folio_insights.atomic_write import replacing
 from folio_insights.models.corpus import CorpusManifest
 from folio_insights.models.knowledge_unit import KnowledgeUnit
 
@@ -80,8 +81,16 @@ class OutputFormatter:
             "units": [u.model_dump() for u in units],
             "summary": {
                 "documents_processed": len(corpus.documents),
+                # Source (relative to its folder) -> why it gave no text; absent when none failed.
+                **({"failed_sources": metadata["failed_sources"]}
+                   if metadata.get("failed_sources") else {}),
                 "folio_concepts_used": len(folio_iris),
                 "dedup_count": metadata.get("dedup_count", 0),
+                # Unit ID -> other sources whose units deduplication folded into it. The next run
+                # processes those sources again if this unit goes.
+                # Absent when this run did not record it, which the next run treats as unknown.
+                **({"absorbed_sources": metadata["absorbed_sources"]}
+                   if "absorbed_sources" in metadata else {}),
                 # Deterministic-IRI provenance (B5): "degraded" means the entity-ruler path was
                 # unavailable and tags came from the LLM/semantic paths only.
                 "folio_tagger": metadata.get("folio_tagger", {}),
@@ -200,7 +209,7 @@ class OutputFormatter:
 
         for filename, data in files.items():
             file_path = corpus_dir / filename
-            with open(file_path, "w", encoding="utf-8") as f:
+            with replacing(file_path) as f:
                 json.dump(data, f, indent=2, ensure_ascii=False, default=str)
             logger.info("Wrote %s", file_path)
 
