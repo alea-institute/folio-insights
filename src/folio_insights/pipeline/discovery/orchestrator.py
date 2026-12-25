@@ -24,7 +24,6 @@ import hashlib
 import json
 import logging
 import os
-import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -353,24 +352,19 @@ class TaskDiscoveryOrchestrator:
         self._write_output(job, corpus_dir, diff)
 
         # 6b. Persist to review.db so `export` and the reviewer UI can read the results (B4).
-        #     A failure is reported loudly (log and stderr): without the database, `export`
-        #     would find no tasks with no obvious cause.
-        persisted = False
-        try:
-            from folio_insights.persistence import persist_discovery
+        #     Without those rows the run has no result to review, so a failure fails the run. The
+        #     checkpoints stay: running again repeats this step, not the stages.
+        from folio_insights.persistence import persist_discovery
 
+        try:
             await persist_discovery(db_path, corpus_name, job)
-            persisted = True
-        except Exception:
-            logger.exception("Failed to persist discovery results to %s", db_path)
-            print(
-                f"WARNING: failed to write review.db at {db_path}; `export` will find no "
-                "tasks. See the log.",
-                file=sys.stderr,
-            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Discovery finished, but its tasks could not be saved to {db_path} ({exc}). "
+                "Run it again; the finished stages are kept."
+            ) from exc
         if checkpoint_dir is None:
-            if persisted:
-                self._mark_finished(corpus_dir, inputs)
+            self._mark_finished(corpus_dir, inputs)
             for stage in self._stages:
                 DiscoveryCheckpoint.invalidate(stage.name, corpus_dir)
 
