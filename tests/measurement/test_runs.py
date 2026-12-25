@@ -795,10 +795,11 @@ async def test_a_retired_split_scores_no_new_candidate_as_held_out(setup_run):
 
     def on(partition, commit):
         doc = suite.documents[0]
-        moved = suite.model_copy(update={"documents": (doc.model_copy(update={
-            "source": doc.source.model_copy(update={"partition": partition})}),)})
+        revision = f"{suite.gold_revision}-{partition}"
+        moved = suite.model_copy(update={"gold_revision": revision, "documents": (doc.model_copy(
+            update={"source": doc.source.model_copy(update={"partition": partition})}),)})
         return moved, pins.model_copy(update={
-            "candidate_commit": commit * 40,
+            "candidate_commit": commit * 40, "gold_revision": revision,
             "gold_sha256": content_digest(moved.model_dump(mode="json"))}), *rest
 
     first = await execute(on("held-out", "3"), split_id="split-1")
