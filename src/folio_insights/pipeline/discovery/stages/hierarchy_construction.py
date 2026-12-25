@@ -11,13 +11,17 @@ import logging
 import re
 from collections import Counter, defaultdict
 from typing import Any
-from uuid import uuid4
 
 from folio_insights.models.knowledge_unit import KnowledgeUnit
 from folio_insights.models.task import (
     DiscoveredTask,
     TaskCandidate,
     TaskHierarchy,
+)
+from folio_insights.pipeline.discovery.prior_decisions import (
+    PriorDecisions,
+    label_key,
+    task_id_for,
 )
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage, DiscoveryJob
 
@@ -32,6 +36,11 @@ _JURISDICTION_PATTERNS = re.compile(
     r"minority of jurisdictions|federal rules?|state rules?"
     r")\b"
 )
+
+
+def _add_units(task: DiscoveredTask, unit_ids: list[str]) -> None:
+    task.metadata["knowledge_unit_ids"] = list(
+        dict.fromkeys([*task.metadata.get("knowledge_unit_ids", []), *unit_ids]))
 
 
 class HierarchyConstructionStage(DiscoveryStage):
@@ -53,23 +62,28 @@ class HierarchyConstructionStage(DiscoveryStage):
         """Build task tree from candidates, assign units, detect flags."""
         locked_ids: set[str] = set(job.metadata.get("locked_task_ids", []))
 
-        # 1. Convert candidates to DiscoveredTasks
-        tasks = self._candidates_to_tasks(job.task_candidates, locked_ids)
-
-        # Merge with any pre-loaded locked tasks
-        locked_existing = {t.id: t for t in job.discovered_tasks if t.id in locked_ids}
-        task_map = {t.id: t for t in tasks}
-        task_map.update(locked_existing)
-        tasks = list(task_map.values())
+        # 1. Convert candidates to DiscoveredTasks, keeping what reviewers decided
+        prior = PriorDecisions(**job.metadata.pop("prior_decisions", {}))
+        locked = {t.id: t for t in job.discovered_tasks if t.id in locked_ids}
+        unit_ids = {u.id for u in job.knowledge_units}
+        for task in locked.values():
+            task.metadata["knowledge_unit_ids"] = [
+                uid for uid in prior.links.get(task.id, []) if uid in unit_ids]
+        tasks, merged_paths = self._candidates_to_tasks(
+            job.task_candidates, job.corpus_name, locked, prior)
+        # Later stages may not change, or merge away, a task somebody decided.
+        locked_ids |= {t.id for t in tasks if t.review_status == "rejected"}
+        job.metadata["locked_task_ids"] = sorted(locked_ids)
 
         # 2. Build parent-child relationships from heading paths
-        self._build_heading_hierarchy(tasks)
+        self._build_heading_hierarchy(tasks, locked_ids, merged_paths)
 
         # 3. Build parent-child relationships from FOLIO concept hierarchy
-        self._build_folio_hierarchy(tasks)
+        self._build_folio_hierarchy(tasks, locked_ids)
+        self._break_cycles(tasks, locked_ids | set(prior.moved))
 
         # 4. Determine procedural vs categorical and canonical ordering
-        await self._classify_task_types(tasks)
+        await self._classify_task_types(tasks, locked_ids)
 
         # 5. Build bidirectional task-unit links
         task_unit_links, unit_task_links = self._build_unit_links(
@@ -120,40 +134,76 @@ class HierarchyConstructionStage(DiscoveryStage):
     def _candidates_to_tasks(
         self,
         candidates: list[TaskCandidate],
-        locked_ids: set[str],
-    ) -> list[DiscoveredTask]:
-        """Convert TaskCandidates to DiscoveredTasks, skipping locked ones."""
-        tasks: list[DiscoveredTask] = []
-        seen_labels: dict[str, str] = {}  # label -> task_id (dedup by label)
+        corpus_name: str,
+        locked: dict[str, DiscoveredTask],
+        prior: PriorDecisions,
+    ) -> tuple[list[DiscoveredTask], dict[tuple[str, ...], str]]:
+        """Convert TaskCandidates to DiscoveredTasks, one per label, plus every locked task.
+
+        A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
+        units and nothing else. A deleted label makes no task, and a merged one passes its units
+        to the task it was merged into. Also returns the heading path of each merged label, with
+        the task that now stands there: its subsections belong under that task.
+        """
+        tasks: dict[str, DiscoveredTask] = {}
+        seen_labels: set[str] = set()
+        passed_on: list[tuple[str, TaskCandidate]] = []
 
         for candidate in candidates:
-            # Skip if a locked task already covers this label
-            lower_label = candidate.label.lower().strip()
-            if lower_label in seen_labels:
+            key = label_key(candidate.label)
+            if key in seen_labels:
                 continue
+            seen_labels.add(key)
 
-            task_id = str(uuid4())
-            task = DiscoveredTask(
+            task_id = prior.known.get(key) or task_id_for(corpus_name, key)
+            if (target := prior.merge_target(task_id)) != task_id:
+                passed_on.append((target, candidate))
+                continue
+            if prior.is_deleted(task_id, key):
+                continue
+            if task_id in locked:
+                task = locked[task_id]
+                task.folio_label = candidate.folio_label
+                task.confidence = candidate.confidence
+                task.source_signals = [candidate.source_signal]
+                task.metadata["heading_path"] = candidate.heading_path
+                task.metadata["source_file"] = candidate.source_file
+                _add_units(task, candidate.knowledge_unit_ids)
+                tasks[task_id] = task
+                continue
+            tasks[task_id] = DiscoveredTask(
                 id=task_id,
                 label=candidate.label,
                 folio_iri=candidate.folio_iri,
                 folio_label=candidate.folio_label,
+                parent_task_id=prior.moved.get(task_id),
                 is_procedural=candidate.is_procedural,
                 canonical_order=candidate.canonical_order,
                 confidence=candidate.confidence,
                 source_signals=[candidate.source_signal],
+                review_status="rejected" if task_id in prior.rejected else "unreviewed",
                 metadata={
                     "heading_path": candidate.heading_path,
                     "source_file": candidate.source_file,
                     "knowledge_unit_ids": candidate.knowledge_unit_ids,
                 },
             )
-            tasks.append(task)
-            seen_labels[lower_label] = task_id
 
-        return tasks
+        for task_id, task in locked.items():
+            tasks.setdefault(task_id, task)
+        merged_paths: dict[tuple[str, ...], str] = {}
+        for target, candidate in passed_on:
+            if target in tasks:
+                _add_units(tasks[target], candidate.knowledge_unit_ids)
+            merged_paths[tuple(candidate.heading_path)] = target
+        return list(tasks.values()), merged_paths
 
-    def _build_heading_hierarchy(self, tasks: list[DiscoveredTask]) -> None:
+    def _build_heading_hierarchy(
+        self,
+        tasks: list[DiscoveredTask],
+        locked_ids: set[str],
+        merged_paths: dict[tuple[str, ...], str],
+    ) -> None:
         """Set parent-child relationships from heading_path metadata.
 
         If heading_path is ["Ch.5", "Cross-Examination", "Leading Questions"],
@@ -161,7 +211,7 @@ class HierarchyConstructionStage(DiscoveryStage):
         a child of "Ch.5".
         """
         # Build mapping: (heading_path prefix) -> task_id
-        path_to_task: dict[tuple[str, ...], str] = {}
+        path_to_task: dict[tuple[str, ...], str] = dict(merged_paths)
         for task in tasks:
             heading_path = task.metadata.get("heading_path", [])
             if heading_path:
@@ -169,8 +219,8 @@ class HierarchyConstructionStage(DiscoveryStage):
 
         # For each task, find the nearest parent by checking prefix paths
         for task in tasks:
-            if task.parent_task_id is not None:
-                continue  # Already has parent
+            if task.parent_task_id is not None or task.id in locked_ids:
+                continue  # Already placed
 
             heading_path = task.metadata.get("heading_path", [])
             if len(heading_path) < 2:
@@ -184,7 +234,26 @@ class HierarchyConstructionStage(DiscoveryStage):
                     task.parent_task_id = parent_id
                     break
 
-    def _build_folio_hierarchy(self, tasks: list[DiscoveredTask]) -> None:
+    @staticmethod
+    def _break_cycles(tasks: list[DiscoveredTask], placed_by_reviewer: set[str]) -> None:
+        """Make a root of the first machine-placed task found on each parent loop.
+
+        A loop has no root, so the task tree would show none of its tasks.
+        """
+        parent = {t.id: t.parent_task_id for t in tasks}
+        for task in tasks:
+            if task.id in placed_by_reviewer:
+                continue
+            at, seen = parent[task.id], set()
+            while at and at != task.id and at not in seen:
+                seen.add(at)
+                at = parent.get(at)
+            if at == task.id:
+                task.parent_task_id = parent[task.id] = None
+
+    def _build_folio_hierarchy(
+        self, tasks: list[DiscoveredTask], locked_ids: set[str]
+    ) -> None:
         """Set parent-child from FOLIO concept polyhierarchy.
 
         For tasks with folio_iri, look up parent IRIs via FolioService
@@ -222,7 +291,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                 task.parent_iris = parent_iris
 
                 # If no heading-based parent, try FOLIO parent
-                if task.parent_task_id is None and parent_iris:
+                if task.parent_task_id is None and parent_iris and task.id not in locked_ids:
                     for piri in parent_iris:
                         parent_task_id = iri_to_task.get(piri)
                         if parent_task_id is not None and parent_task_id != task.id:
@@ -236,7 +305,9 @@ class HierarchyConstructionStage(DiscoveryStage):
                     exc_info=True,
                 )
 
-    async def _classify_task_types(self, tasks: list[DiscoveredTask]) -> None:
+    async def _classify_task_types(
+        self, tasks: list[DiscoveredTask], locked_ids: set[str]
+    ) -> None:
         """Use LLM to classify top-level tasks as procedural or categorical.
 
         For procedural tasks, also determines canonical ordering of subtasks.
@@ -258,8 +329,8 @@ class HierarchyConstructionStage(DiscoveryStage):
         )
 
         for task in top_level:
-            if task.is_procedural:
-                continue  # Already classified by content clustering
+            if task.is_procedural or task.id in locked_ids:
+                continue  # Already classified by content clustering or a reviewer
 
             # Get subtask labels
             children = [t for t in tasks if t.parent_task_id == task.id]
@@ -289,7 +360,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                     }
                     for child in children:
                         order = label_order.get(child.label.lower().strip())
-                        if order is not None:
+                        if order is not None and child.id not in locked_ids:
                             child.canonical_order = order
 
             except Exception:

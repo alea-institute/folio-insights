@@ -2,8 +2,8 @@
 
 Reads Phase 1 extraction output and discovers advocacy tasks organized
 in a hierarchical tree. Supports checkpoint-based resume for interrupted
-runs. Loads previously approved task decisions from SQLite so reviewer
-edits survive re-runs. Computes a diff between new results and existing
+runs. Loads earlier reviewer decisions from SQLite so they survive
+re-runs (``prior_decisions``). Computes a diff between new results and existing
 approved decisions for the frontend DiffView.
 
 Stages (in order):
@@ -39,6 +39,10 @@ from folio_insights.models.task import (
     DiscoveredTask,
     DiscoveryJob,
 )
+from folio_insights.pipeline.discovery.prior_decisions import (
+    PriorDecisions,
+    load_prior_decisions,
+)
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage
 
 logger = logging.getLogger(__name__)
@@ -50,10 +54,9 @@ def _discovery_checkpoint_dir(output_dir: Path, checkpoint_dir: Path | None) -> 
     return Path(output_dir) / "discovery_checkpoints"
 
 
-def _inputs_digest(units: list[dict], approved: list[DiscoveredTask]) -> str:
-    """Identify what a discovery run reads: the extracted units and the locked decisions."""
-    tasks = sorted((t.model_dump(mode="json") for t in approved), key=lambda t: t["id"])
-    body = json.dumps([units, tasks], sort_keys=True)
+def _inputs_digest(units: list[dict], prior: PriorDecisions) -> str:
+    """Identify what a discovery run reads: the extracted units and the reviewer's decisions."""
+    body = json.dumps([units, prior.decisions()], sort_keys=True)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
@@ -218,70 +221,6 @@ class TaskDiscoveryOrchestrator:
             ContradictionDetectionStage(),
         ]
 
-    async def _load_approved_decisions(
-        self, corpus_name: str
-    ) -> list[DiscoveredTask]:
-        """Load previously approved task_decisions from SQLite.
-
-        Returns a list of DiscoveredTask objects reconstructed from the
-        task_decisions table where status='approved' or status='edited'.
-        These are injected into the DiscoveryJob so that subsequent
-        pipeline stages treat them as locked (not overwritten).
-
-        If db_path is None or the table doesn't exist yet (first run),
-        returns an empty list.
-        """
-        if self._db_path is None or not self._db_path.exists():
-            return []
-
-        import aiosqlite
-
-        approved: list[DiscoveredTask] = []
-        try:
-            async with aiosqlite.connect(str(self._db_path)) as db:
-                db.row_factory = aiosqlite.Row
-                try:
-                    async with db.execute(
-                        "SELECT * FROM task_decisions "
-                        "WHERE corpus_name = ? AND status IN ('approved', 'edited')",
-                        (corpus_name,),
-                    ) as cursor:
-                        async for row in cursor:
-                            task = DiscoveredTask(
-                                id=row["task_id"],
-                                label=(
-                                    row["edited_label"]
-                                    if row["edited_label"]
-                                    else row["label"]
-                                ),
-                                folio_iri=row["folio_iri"],
-                                parent_task_id=row["parent_task_id"],
-                                is_procedural=bool(row["is_procedural"]),
-                                canonical_order=row["canonical_order"],
-                                is_manual=bool(row["is_manual"]),
-                                review_status=row["status"],
-                            )
-                            approved.append(task)
-                except Exception:
-                    # Table may not exist on first run -- return empty
-                    logger.debug(
-                        "task_decisions table not found; first run",
-                        exc_info=True,
-                    )
-        except Exception:
-            logger.warning(
-                "Failed to connect to SQLite for approved decisions",
-                exc_info=True,
-            )
-
-        if approved:
-            logger.info(
-                "Loaded %d approved task decisions for corpus '%s'",
-                len(approved),
-                corpus_name,
-            )
-        return approved
-
     async def run(
         self,
         corpus_name: str,
@@ -323,12 +262,13 @@ class TaskDiscoveryOrchestrator:
         data = json.loads(extraction_path.read_text(encoding="utf-8"))
         units = [KnowledgeUnit(**u) for u in data.get("units", [])]
 
-        # 2. DECISION PERSISTENCE: Load approved decisions from SQLite
-        approved_tasks = await self._load_approved_decisions(corpus_name)
+        # 2. DECISION PERSISTENCE: Load earlier decisions from SQLite
+        prior = await load_prior_decisions(self._db_path, corpus_name)
+        approved_tasks = prior.locked
         pre_run_task_ids = {t.id for t in approved_tasks}
         pre_run_tasks = {t.id: t for t in approved_tasks}
 
-        inputs = _inputs_digest(data.get("units", []), approved_tasks)
+        inputs = _inputs_digest(data.get("units", []), prior)
         db_path = self._db_path or (corpus_dir / "review.db")
         self.reused = False
         if checkpoint_dir is None:
@@ -347,6 +287,7 @@ class TaskDiscoveryOrchestrator:
             discovered_tasks=list(approved_tasks),  # Pre-populate
             metadata={
                 "locked_task_ids": list(pre_run_task_ids),
+                "prior_decisions": prior.model_dump(mode="json", exclude={"locked"}),
             },
         )
 
@@ -405,7 +346,7 @@ class TaskDiscoveryOrchestrator:
             await notify_stage(progress, "done", stage_name, index, total, job)
 
         # 5. DIFF COMPUTATION: Compare new results against approved state
-        diff = self._compute_diff(job, pre_run_tasks)
+        diff = self._compute_diff(job, pre_run_tasks, set(prior.known.values()))
 
         # 6. Write output files
         pipeline_duration = time.monotonic() - pipeline_start
@@ -483,6 +424,7 @@ class TaskDiscoveryOrchestrator:
         self,
         job: DiscoveryJob,
         pre_run_tasks: dict[str, DiscoveredTask],
+        known_ids: set[str],
     ) -> list[dict]:
         """Compare new discovery results against previously approved state.
 
@@ -495,7 +437,7 @@ class TaskDiscoveryOrchestrator:
 
         Comparison logic:
         - For each task in current results:
-          - If task.id not in pre_run_tasks: type="added"
+          - If no earlier run or reviewer stored task.id: type="added"
           - If task.id in pre_run_tasks but fields changed: type="changed"
         - For each task_id in pre_run_tasks:
           - If task_id not in current results: type="removed"
@@ -509,7 +451,7 @@ class TaskDiscoveryOrchestrator:
 
         # Added tasks
         for tid, task in current_tasks.items():
-            if tid not in pre_run_tasks:
+            if tid not in pre_run_tasks and tid not in known_ids:
                 diff.append({
                     "type": "added",
                     "id": tid,
