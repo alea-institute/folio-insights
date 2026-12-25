@@ -142,26 +142,29 @@ class HierarchyConstructionStage(DiscoveryStage):
 
         A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
         units and nothing else. A deleted label makes no task, and a merged one passes its units
-        to the task it was merged into. Also returns the heading path of each merged label, with
-        the task that now stands there: its subsections belong under that task. Last, the units of
-        the deleted tasks.
+        to the task it was merged into. Also returns the heading path of each merged or
+        repeated label, with the task that now stands there: its subsections belong under it.
+        Last, the units of the deleted tasks.
         """
         tasks: dict[str, DiscoveredTask] = {}
-        seen_labels: set[str] = set()
+        seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, TaskCandidate]] = []
         deleted_unit_ids: set[str] = set()
+        gone = set(prior.deleted_ids)  # plus tasks known to be deleted by their label only
 
         for candidate in candidates:
             key = label_key(candidate.label)
-            if key in seen_labels:
+            if key in seen_labels:  # the same task, found under another heading or concept
+                passed_on.append((seen_labels[key], candidate))
                 continue
-            seen_labels.add(key)
 
             task_id = prior.known.get(key) or task_id_for(corpus_name, key)
+            seen_labels[key] = prior.merge_target(task_id)
             if (target := prior.merge_target(task_id)) != task_id:
                 passed_on.append((target, candidate))
                 continue
             if prior.is_deleted(task_id, key):
+                gone.add(task_id)
                 deleted_unit_ids.update(candidate.knowledge_unit_ids)
                 continue
             if task_id in locked:
@@ -198,9 +201,9 @@ class HierarchyConstructionStage(DiscoveryStage):
         for target, candidate in passed_on:
             if target in tasks:
                 _add_units(tasks[target], candidate.knowledge_unit_ids)
-            elif target in prior.deleted_ids:
+                merged_paths[tuple(candidate.heading_path)] = target
+            elif target in gone:
                 deleted_unit_ids.update(candidate.knowledge_unit_ids)
-            merged_paths[tuple(candidate.heading_path)] = target
         return list(tasks.values()), merged_paths, deleted_unit_ids
 
     def _build_heading_hierarchy(
