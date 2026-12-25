@@ -30,3 +30,58 @@ test('a refused group approval is explained', async ({ page }) => {
 	await page.getByRole('button', { name: 'Approve All', exact: true }).first().dispatchEvent('click');
 	await expect(page.getByRole('alert')).toContainText('Units not approved. Server error (500). Try again.');
 });
+
+test('each filter chip shows the units it names', async ({ page }) => {
+	const calls = await mockApi(page, ({ path }) => {
+		if (path.endsWith('/tasks/T1/units')) {
+			return { json: [
+				unit('plain', { unit_type: 'advice' }), unit('stray', { is_orphan: true }),
+				unit('local', { is_jurisdiction_sensitive: true }), unit('disputed'), unit('settled'),
+			] };
+		}
+		if (path.endsWith('/contradictions')) {
+			return { json: [['disputed', null], ['settled', 'keep_both']].map(([id, resolution], i) => ({
+				id: i, task_id: 'T1', unit_id_a: id, unit_id_b: 'elsewhere', nli_score: 0.9,
+				contradiction_type: 'full', resolution, resolved_text: null, resolver_note: '' })) };
+		}
+	});
+	await page.goto('/tasks');
+	const shown = page.locator('.unit-text');
+	await expect(shown).toHaveCount(5);
+	const chip = (name: string) => page.getByRole('checkbox', { name, exact: true });
+	const expectUnits = (...ids: string[]) => expect(shown).toHaveText(ids.map((id) => `Text of ${id}`));
+
+	await chip('Orphans').click();
+	await expectUnits('stray');
+	await chip('Contradictions').click(); // two flags: units with either
+	await expectUnits('stray', 'disputed');
+	await chip('Orphans').click();
+	await chip('Contradictions').click();
+	await chip('Jurisdiction').click();
+	await expectUnits('local');
+	await chip('Jurisdiction').click();
+	await chip('Best Practices').click();
+	await expectUnits('plain');
+	await expect(page.getByRole('heading', { name: 'Best Practices' })).toBeVisible();
+
+	await chip('Orphans').click();
+	await expect(shown).toHaveCount(0);
+	await expect(page.getByText('No units match the current filters.')).toBeVisible();
+	await chip('Best Practices').click();
+	await chip('Citations').click();
+	await expect(page.getByText('No units match the current filters.')).toBeVisible();
+	expect(writes(calls)).toEqual([]);
+});
+
+test('Approve All leaves the units a filter hides alone', async ({ page }) => {
+	const calls = await mockApi(page, ({ path, body }) => {
+		if (path.endsWith('/tasks/T1/units')) return { json: [unit('stray', { is_orphan: true }), unit('hidden')] };
+		if (path === '/units/bulk-approve') return { json: { approved_count: 1, unit_ids: body.unit_ids } };
+	});
+	await page.goto('/tasks');
+	await expect(page.locator('.unit-text')).toHaveCount(2);
+	await page.getByRole('checkbox', { name: 'Orphans' }).click();
+	await page.getByRole('button', { name: 'Approve All', exact: true }).dispatchEvent('click');
+	await expect(page.getByRole('status')).toHaveText('1 unit approved');
+	expect(calls.find((c) => c.method === 'POST')!.body.unit_ids).toEqual(['stray']);
+});

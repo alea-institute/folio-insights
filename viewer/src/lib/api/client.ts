@@ -130,6 +130,9 @@ export interface KnowledgeUnitResponse {
 	edited_text: string | null;
 	reviewer_note: string;
 	reviewed_at: string | null;
+	/** Only on a task's units: no heading or cluster claims it; its text names a jurisdiction. */
+	is_orphan?: boolean;
+	is_jurisdiction_sensitive?: boolean;
 }
 
 export async function fetchUnits(

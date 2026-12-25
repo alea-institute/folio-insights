@@ -489,7 +489,7 @@ async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
     db = await _get_db(corpus_id)
     try:
         cursor = await db.execute(
-            "SELECT unit_id, is_canonical, confidence FROM task_unit_links "
+            "SELECT unit_id, is_canonical, confidence, assignment_source FROM task_unit_links "
             "WHERE task_id = ? AND corpus_name = ?",
             (task_id, corpus_id),
         )
@@ -501,6 +501,9 @@ async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
 
         from api.main import get_extraction_data
         from api.routes.review import _get_review_status, _merge_review
+        from folio_insights.pipeline.discovery.stages.hierarchy_construction import (
+            mentions_jurisdiction,
+        )
 
         data = get_extraction_data(corpus_id)
         units = data.get("units", [])
@@ -515,6 +518,8 @@ async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
                     **_merge_review(u, review),
                     "is_canonical": bool(link["is_canonical"]),
                     "assignment_confidence": link["confidence"],
+                    "is_orphan": link["assignment_source"] == "orphan",
+                    "is_jurisdiction_sensitive": mentions_jurisdiction(u.get("text", "")),
                 })
 
         return result

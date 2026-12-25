@@ -7,7 +7,7 @@
 	} from '$lib/stores/tasks';
 
 	const typeOptions = [
-		{ id: 'best_practice', label: 'Best Practices' },
+		{ id: 'advice', label: 'Best Practices' },
 		{ id: 'principle', label: 'Principles' },
 		{ id: 'pitfall', label: 'Pitfalls' },
 		{ id: 'procedural_rule', label: 'Rules' },
