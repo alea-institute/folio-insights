@@ -108,7 +108,7 @@
 			<div class="header-right">
 				{#if $reviewStats}
 					<span class="review-progress"
-						>{$reviewStats.approved}/{$reviewStats.total} units reviewed</span
+						>{$reviewStats.total - $reviewStats.unreviewed}/{$reviewStats.total} units reviewed</span
 					>
 				{/if}
 				<OperatorTokenSettings />
