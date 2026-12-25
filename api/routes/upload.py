@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import lzma
 import shutil
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from api.auth import WRITE_GUARD
+from folio_insights.atomic_write import replacing
 
 router = APIRouter(prefix="/api/v1", tags=["upload"], dependencies=WRITE_GUARD)
 
@@ -45,44 +48,76 @@ def _sources_dir(corpus_id: str) -> Path:
     return _output_dir() / corpus_id / "sources"
 
 
-def _extract_zip_safely(zip_path: Path, target_dir: Path) -> list[dict]:
-    """Extract a ZIP archive with path traversal protection.
+class _Destinations:
+    """Where one request will write. Every path is claimed, and checked, before the first write."""
 
-    Returns list of {"filename": str, "size": int} for each extracted file.
-    Raises HTTPException(400) if any entry attempts path traversal.
+    def __init__(self, sources: Path) -> None:
+        self.sources = sources
+        self._root = sources.resolve()
+        self._files: set[Path] = set()
+        self._folders: set[Path] = set()
+
+    def claim(self, name: str, escape_detail: str) -> Path:
+        """Return the path for ``name``, or raise HTTPException(400) if it cannot be written."""
+        target = self.sources / name
+        resolved = target.resolve()
+        if Path(name).is_absolute() or not resolved.is_relative_to(self._root):
+            raise HTTPException(status_code=400, detail=escape_detail)
+        folders = {p for p in resolved.parents if p != self._root and p.is_relative_to(self._root)}
+        try:
+            blocked = (
+                resolved == self._root or resolved.is_dir()
+                or any(p.exists() and not p.is_dir() for p in folders)
+            )
+        except OSError:  # a name the file system cannot hold
+            blocked = True
+        if blocked or resolved in self._folders or folders & self._files:
+            raise HTTPException(status_code=400, detail=f"Cannot store a file at: {name}")
+        self._files.add(resolved)
+        self._folders |= folders
+        return target
+
+
+def _check_zip(
+    zip_path: Path, destinations: _Destinations
+) -> list[tuple[zipfile.ZipInfo, Path]]:
+    """Return each entry with its destination, after checking the whole archive.
+
+    Raises HTTPException(400) if any entry attempts path traversal, cannot be stored, or cannot
+    be read back intact.
     """
-    extracted: list[dict] = []
-    target_resolved = target_dir.resolve()
+    unreadable = HTTPException(status_code=400, detail="Not a readable ZIP archive")
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            entries = [
+                (info, destinations.claim(
+                    info.filename, f"Zip entry escapes target directory: {info.filename}"))
+                for info in zf.infolist()
+                # Skip directories and macOS metadata
+                if not info.is_dir() and not info.filename.startswith("__MACOSX")
+            ]
+            damaged = zf.testzip()
+    except (zipfile.BadZipFile, zlib.error, lzma.LZMAError, EOFError, RuntimeError) as exc:
+        # RuntimeError covers an encrypted entry and an unsupported compression method.
+        raise unreadable from exc
+    except OSError as exc:
+        if exc.errno is not None:  # a real I/O failure; damaged bzip2 data carries no errno
+            raise
+        raise unreadable from exc
+    if damaged is not None:
+        raise HTTPException(status_code=400, detail=f"Damaged ZIP entry: {damaged}")
+    return entries
 
+
+def _extract_zip(zip_path: Path, entries: list[tuple[zipfile.ZipInfo, Path]]) -> list[dict]:
+    """Write entries that ``_check_zip`` accepted; return each one's filename and size."""
     with zipfile.ZipFile(zip_path, "r") as zf:
-        for info in zf.infolist():
-            # Skip directories and macOS metadata
-            if info.is_dir() or info.filename.startswith("__MACOSX"):
-                continue
-
-            target = target_dir / info.filename
-            resolved = target.resolve()
-
-            # Zip Slip protection
-            if Path(info.filename).is_absolute() or not resolved.is_relative_to(target_resolved):
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Zip entry escapes target directory: {info.filename}",
-                )
-
+        for info, target in entries:
             # Ensure parent directory exists (for nested ZIP entries)
             target.parent.mkdir(parents=True, exist_ok=True)
-
-            # Extract the file
-            with zf.open(info) as src, open(target, "wb") as dst:
+            with zf.open(info) as src, replacing(target, binary=True) as dst:
                 shutil.copyfileobj(src, dst)
-
-            extracted.append({
-                "filename": target.name,
-                "size": info.file_size,
-            })
-
-    return extracted
+    return [{"filename": target.name, "size": info.file_size} for info, target in entries]
 
 
 # ---------------------------------------------------------------------------
@@ -120,35 +155,33 @@ async def upload_files(
             detail=f"Unsupported file format(s): {', '.join(rejected)}",
         )
 
+    # Check every file and archive in the request before writing any, so that a rejected request
+    # changes no source.
+    destinations = _Destinations(sources)
     uploaded: list[dict] = []
-
-    for f in files:
-        filename = f.filename or "unnamed"
-        ext = Path(filename).suffix.lower()
-
-        if ext in _ARCHIVE_EXTENSIONS:
-            # Write ZIP to temp file, then extract safely
-            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
-                tmp_path = Path(tmp.name)
-                shutil.copyfileobj(f.file, tmp)
-
-            try:
-                extracted = _extract_zip_safely(tmp_path, sources)
-                uploaded.extend(extracted)
-            finally:
-                tmp_path.unlink(missing_ok=True)
-        else:
+    with tempfile.TemporaryDirectory() as staging:
+        archives: dict[int, tuple[Path, list[tuple[zipfile.ZipInfo, Path]]]] = {}
+        targets: dict[int, Path] = {}
+        for i, f in enumerate(files):
+            filename = f.filename or "unnamed"
+            if Path(filename).suffix.lower() in _ARCHIVE_EXTENSIONS:
+                staged = Path(staging) / f"{i}.zip"
+                with open(staged, "wb") as tmp:
+                    shutil.copyfileobj(f.file, tmp)
+                archives[i] = staged, _check_zip(staged, destinations)
+                continue
             # Multipart filenames are names, not caller-controlled paths.
             if filename in {".", ".."} or "/" in filename or "\\" in filename:
                 raise HTTPException(status_code=400, detail="Invalid upload filename")
-            dest = sources / filename
-            if not dest.resolve().is_relative_to(sources.resolve()):
-                raise HTTPException(status_code=400, detail="Upload escapes sources directory")
-            with open(dest, "wb") as out:
+            targets[i] = destinations.claim(filename, "Upload escapes sources directory")
+
+        for i, f in enumerate(files):
+            if i in archives:
+                uploaded.extend(_extract_zip(*archives[i]))
+                continue
+            dest = targets[i]
+            with replacing(dest, binary=True) as out:
                 shutil.copyfileobj(f.file, out)
-            uploaded.append({
-                "filename": filename,
-                "size": dest.stat().st_size,
-            })
+            uploaded.append({"filename": dest.name, "size": dest.stat().st_size})
 
     return {"uploaded": uploaded, "count": len(uploaded)}

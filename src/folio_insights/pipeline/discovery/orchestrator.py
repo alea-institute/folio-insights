@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from folio_insights.atomic_write import replacing
 from folio_insights.config import Settings
 from folio_insights.llm.context import current_context
 from folio_insights.pipeline.orchestrator import StageProgress, notify_stage
@@ -551,20 +552,20 @@ class TaskDiscoveryOrchestrator:
         # 1. discovery.json -- full dump
         discovery_path = corpus_dir / "discovery.json"
         discovery_data = job.model_dump()
-        with open(discovery_path, "w", encoding="utf-8") as f:
+        with replacing(discovery_path) as f:
             json.dump(discovery_data, f, indent=2, default=str)
         logger.info("Wrote discovery output: %s", discovery_path)
 
         # 2. task_tree.json -- simplified tree for viewer
         task_tree_path = corpus_dir / "task_tree.json"
         tree_nodes = self._build_tree_json(job)
-        with open(task_tree_path, "w", encoding="utf-8") as f:
+        with replacing(task_tree_path) as f:
             json.dump(tree_nodes, f, indent=2)
         logger.info("Wrote task tree: %s", task_tree_path)
 
         # 3. discovery_diff.json -- diff for DiffView
         diff_path = corpus_dir / "discovery_diff.json"
-        with open(diff_path, "w", encoding="utf-8") as f:
+        with replacing(diff_path) as f:
             json.dump(diff, f, indent=2)
         logger.info("Wrote discovery diff: %s", diff_path)
 

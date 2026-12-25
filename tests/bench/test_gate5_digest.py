@@ -2,10 +2,13 @@
 
 Two back-to-back ``ci.build`` runs (images via ``docker buildx``) with the same
 SOURCE_DATE_EPOCH must produce identical digests, which proves the local
-pipeline is deterministic. Runs when Docker with the buildx plugin and the
-Dagger SDK are available. Determinism over time (pinned inputs) is checked
+pipeline is deterministic. Determinism over time (pinned inputs) is checked
 statically by ``tests/test_image_pins.py``. (A second mode compared against the
 Railway-deployed digest; Railway was retired 2026-07-27 and that mode removed.)
+
+**Opt-in only.** ``ci.build`` publishes the images to a public registry, so these
+tests run only with ``GATE5_REQUIRED=1``; any other run skips them before it
+starts a process. With the flag, missing build tooling fails instead of skipping.
 
 Plan 00-05 renamed the CI driver package from ``dagger/`` to ``ci/`` to
 avoid shadowing the dagger-io SDK. The subprocess invocation here runs
@@ -64,18 +67,17 @@ def _missing_build_tooling() -> str | None:
     return None
 
 
-def _require_build_tooling() -> None:
-    """Skip when Docker or Dagger is unavailable, unless the gate is required.
+def _opted_in() -> bool:
+    return os.environ.get("GATE5_REQUIRED") == "1"
 
-    Set ``GATE5_REQUIRED=1`` for a dedicated Gate 5 run: missing tooling then
-    fails instead of skipping, so the gate cannot pass without building.
-    """
+
+def _require_build_tooling() -> None:
+    """Skip unless the run opted in; then fail when the gate cannot build."""
+    if not _opted_in():
+        pytest.skip("Gate 5 publishes images to a public registry; opt in with GATE5_REQUIRED=1")
     reason = _missing_build_tooling()
-    if reason is None:
-        return
-    if os.environ.get("GATE5_REQUIRED") == "1":
+    if reason is not None:
         pytest.fail(f"Gate 5 required but cannot build: {reason}")
-    pytest.skip(f"{reason} — Gate 5 needs Docker (with buildx) and Dagger to build images")
 
 
 def _dagger_build(tag: str, which: str = "web") -> str:
@@ -90,7 +92,11 @@ def _dagger_build(tag: str, which: str = "web") -> str:
 
     OTel exporters are explicitly suppressed here so the subprocess does not
     emit trace spans to a nonexistent collector (dagger-io 0.20.x default).
+
+    ``ci.build`` pushes to a public registry, so this refuses without the opt-in.
     """
+    if not _opted_in():
+        raise RuntimeError("refusing to publish images without GATE5_REQUIRED=1")
     env = {
         **os.environ,
         # Suppress OTel exporters — Gate 5 runs offline; no collector.

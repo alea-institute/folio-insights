@@ -243,7 +243,7 @@ def _case_shards(case: LabeledCase) -> list[ShardFixture]:
     ]
 
 
-def detect_case(case: LabeledCase, *, llm: Any) -> RuleVerdict | LLMVerdict:
+def detect_case(case: LabeledCase, *, llm: Any, encoder: Any | None = None) -> RuleVerdict | LLMVerdict:
     """The detector's verdict on one case (its own TBox; no shared state)."""
     from folio_insights.polysemy.detector import detect_polysemy
     from folio_insights.polysemy.prototype_cluster import build_prototype_cluster
@@ -253,7 +253,7 @@ def detect_case(case: LabeledCase, *, llm: Any) -> RuleVerdict | LLMVerdict:
     store = PyoxigraphStore(path=None)
     if case.tbox_disjoint:
         load_tbox_seeds(store, disjointness_seed_ttl(case.term, case.tbox_disjoint))
-    cluster = build_prototype_cluster(_case_shards(case))
+    cluster = build_prototype_cluster(_case_shards(case), encoder=encoder)
     return detect_polysemy(cluster, store, llm=llm)
 
 
@@ -262,8 +262,12 @@ def evaluate_labeled_set(
     *,
     llm: Any | None = None,
     registry: FrameworkRegistry | None = None,
+    encoder: Any | None = None,
 ) -> LabeledSetEvaluation:
-    """Run the detector over every case and compute the FP gate."""
+    """Run the detector over every case and compute the FP gate.
+
+    ``encoder`` replaces the shared embedding model (which may download on first use).
+    """
     from folio_insights.polysemy.fp_audit import is_false_positive
     from folio_insights.polysemy.prototype_cluster import _mint_cluster_id
 
@@ -272,7 +276,7 @@ def evaluate_labeled_set(
     outcomes: list[CaseOutcome] = []
     records: list[DispositionRecord] = []
     for case in labeled.cases:
-        verdict = detect_case(case, llm=llm)
+        verdict = detect_case(case, llm=llm, **({} if encoder is None else {"encoder": encoder}))
         cluster_id = _mint_cluster_id(f"{case.id}:{case.term}", list(case.senses))
         record = DispositionRecord(
             cluster_id=cluster_id,
