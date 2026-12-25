@@ -19,6 +19,7 @@
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import { createTask, bulkApproveTasks } from '$lib/api/client';
+	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TaskTreeNode } from '$lib/api/client';
 	import TaskTree from '$lib/components/TaskTree.svelte';
 	import TaskDetail from '$lib/components/TaskDetail.svelte';
@@ -151,17 +152,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-		// Tab: cycle panes
-		if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-			e.preventDefault();
-			if (focusedPane === 'tree') focusedPane = 'detail';
-			else if (focusedPane === 'detail') focusedPane = 'evidence';
-			else focusedPane = 'tree';
-			return;
-		}
+		if (isTyping(e)) return;
 
 		// ?: toggle keyboard shortcuts
 		if (e.key === '?') {
@@ -172,22 +163,32 @@
 
 		// Escape: close modals/dashboard
 		if (e.key === 'Escape') {
+			shortcutsRef?.hide();
 			if (showExportDialog) { showExportDialog = false; return; }
 			if (showDashboard) { showDashboard = false; return; }
 			if (showManualTaskDialog) { showManualTaskDialog = false; return; }
 			return;
 		}
 
+		// Ctrl+F / Cmd+F: focus tree search
+		if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			document.querySelector<HTMLInputElement>('.filter-input')?.focus();
+			return;
+		}
+
+		if (isClaimed(e)) return;
+
 		// x: open export dialog
-		if (e.key === 'x' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-			if (corpusId && !showExportDialog && !showManualTaskDialog) {
+		if (e.key === 'x') {
+			if (corpusId) {
 				showExportDialog = true;
 			}
 			return;
 		}
 
 		// a/A: approve selected task
-		if (e.key === 'a' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'a') {
 			if ($selectedTaskId && corpusId) {
 				submitTaskReview(corpusId, $selectedTaskId, 'approved');
 			}
@@ -201,7 +202,7 @@
 		}
 
 		// r/R: reject selected task
-		if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'r' || e.key === 'R') {
 			if ($selectedTaskId && corpusId) {
 				submitTaskReview(corpusId, $selectedTaskId, 'rejected');
 			}
@@ -209,13 +210,13 @@
 		}
 
 		// e/E: open inline editor (placeholder, handled by TaskDetail)
-		if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'e' || e.key === 'E') {
 			// TaskDetail component handles inline editing internally
 			return;
 		}
 
 		// m/M: move mode (placeholder announcement)
-		if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'm' || e.key === 'M') {
 			if ($selectedTaskId) {
 				$taskAnnouncement = 'Move mode: click a task to move the selected task under it.';
 			}
@@ -223,7 +224,7 @@
 		}
 
 		// g/G: merge dialog (placeholder announcement)
-		if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) {
+		if (e.key === 'g' || e.key === 'G') {
 			if ($selectedTaskId) {
 				$taskAnnouncement = 'Merge mode: select a target task to merge into.';
 			}
@@ -239,14 +240,6 @@
 		// k/ArrowUp: previous task
 		if (e.key === 'k' || e.key === 'ArrowUp') {
 			navigateTask(-1);
-			return;
-		}
-
-		// Ctrl+F / Cmd+F: focus tree search
-		if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
-			e.preventDefault();
-			const searchInput = document.querySelector<HTMLInputElement>('.tree-search-input');
-			searchInput?.focus();
 			return;
 		}
 
@@ -281,6 +274,7 @@
 		role="region"
 		aria-label="Task hierarchy tree"
 		onclick={() => (focusedPane = 'tree')}
+		onfocusin={() => (focusedPane = 'tree')}
 	>
 		<div class="tree-header">
 			<button
@@ -325,6 +319,7 @@
 			role="region"
 			aria-label="Task detail and knowledge units"
 			onclick={() => (focusedPane = 'detail')}
+			onfocusin={() => (focusedPane = 'detail')}
 		>
 			<TaskDetail />
 		</div>
@@ -348,6 +343,7 @@
 			role="region"
 			aria-label="Discovery evidence"
 			onclick={() => (focusedPane = 'evidence')}
+			onfocusin={() => (focusedPane = 'evidence')}
 		>
 			<DiscoveryEvidence />
 		</div>

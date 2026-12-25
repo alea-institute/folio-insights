@@ -9,6 +9,7 @@
 	import DetailView from '$lib/components/DetailView.svelte';
 	import SourceContext from '$lib/components/SourceContext.svelte';
 	import KeyboardShortcuts from '$lib/components/KeyboardShortcuts.svelte';
+	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TreeNode } from '$lib/api/client';
 
 	let leftWidth = $state(320);
@@ -79,17 +80,7 @@
 
 	function handleKeydown(e: KeyboardEvent) {
 		// Don't intercept when typing in inputs/textareas
-		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-		// Tab: cycle panes
-		if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-			e.preventDefault();
-			if (focusedPane === 'tree') focusedPane = 'detail';
-			else if (focusedPane === 'detail') focusedPane = 'source';
-			else focusedPane = 'tree';
-			return;
-		}
+		if (isTyping(e)) return;
 
 		// ? : show shortcuts
 		if (e.key === '?') {
@@ -112,6 +103,8 @@
 			shortcutsRef?.hide();
 			return;
 		}
+
+		if (isClaimed(e)) return;
 
 		// If editor is open, don't intercept review shortcuts
 		if ($editorOpen) return;
@@ -189,6 +182,7 @@
 		role="region"
 		aria-label="FOLIO concept tree"
 		onclick={() => (focusedPane = 'tree')}
+		onfocusin={() => (focusedPane = 'tree')}
 	>
 		<FolioTree onselectconcept={selectConcept} />
 	</div>
@@ -214,6 +208,7 @@
 			role="region"
 			aria-label="Knowledge unit detail"
 			onclick={() => (focusedPane = 'detail')}
+			onfocusin={() => (focusedPane = 'detail')}
 		>
 			<DetailView corpus={corpusId} />
 		</div>
@@ -237,6 +232,7 @@
 			role="region"
 			aria-label="Source context"
 			onclick={() => (focusedPane = 'source')}
+			onfocusin={() => (focusedPane = 'source')}
 		>
 			<SourceContext />
 		</div>

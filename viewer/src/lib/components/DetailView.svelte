@@ -92,6 +92,7 @@
 					role="listitem"
 					style:background={unitBg(unit.review_status)}
 					onclick={(e) => selectUnit(unit, e)}
+					onfocus={(e) => selectUnit(unit, e)}
 					onkeydown={(e) => { if (e.key === 'Enter') selectUnit(unit, e); }}
 					tabindex="0"
 				>
