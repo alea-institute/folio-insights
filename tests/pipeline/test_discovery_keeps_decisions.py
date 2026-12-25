@@ -10,9 +10,16 @@ import pytest
 
 from folio_insights.config import Settings
 from folio_insights.models.knowledge_unit import KnowledgeType, KnowledgeUnit, Span
-from folio_insights.models.task import Contradiction, TaskCandidate
+from folio_insights.models.task import (
+    Contradiction,
+    DiscoveredTask,
+    DiscoveryJob,
+    TaskCandidate,
+    TaskHierarchy,
+)
 from folio_insights.pipeline.discovery.orchestrator import TaskDiscoveryOrchestrator
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage
+from folio_insights.pipeline.discovery.stages.cross_source_merging import CrossSourceMergingStage
 from folio_insights.pipeline.discovery.stages.hierarchy_construction import (
     HierarchyConstructionStage,
 )
@@ -204,6 +211,61 @@ async def test_units_of_a_deleted_task_join_no_other_task_but_stray_units_do(
         job = await corpus.discover()
         assert corpus.tasks() == [("Leading", "approved", None, None, "u1 u2 u9")]
         assert set(job.orphan_unit_ids) >= {"u3", "u4", "u5", "u6"}
+
+
+async def shown(corpus: Corpus) -> dict[str, bool]:
+    """Label -> whether the task tree, the task page and task_tree.json flag orphan units."""
+    from api import main
+    from api.routes.discovery import get_task, get_task_tree
+
+    main.configure(output_dir=corpus.tmp)
+    rows = await get_task_tree(corpus.name)
+    tree = {row["label"]: row["has_orphans"] for row in rows}
+    assert tree == {r["label"]: (await get_task(corpus.name, r["id"])).has_orphans for r in rows}
+    file = json.loads((corpus.dir / "task_tree.json").read_text(encoding="utf-8"))
+    assert tree == {row["label"]: row["has_orphans"] for row in file}
+    return tree
+
+
+@pytest.mark.parametrize("status", ["approved", "unreviewed", "rejected"])
+async def test_a_task_that_holds_stray_units_says_so(corpus: Corpus, status: str) -> None:
+    assert await shown(corpus) == {"Junk": False, "Leading": False, "Motions": False}
+
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    await corpus.discover()
+    corpus.decide("Leading", status)
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks()[0] == ("Leading", status, None, None, "u1 u2 u9")
+        assert await shown(corpus) == {"Leading": True, "Motions": False}
+        assert job.orphan_unit_ids == ["u9"]
+
+    # The source now names a section for it, so it is no longer a stray.
+    corpus.extract(Leading="u1 u2 u9", Motions="u3 u4")
+    await corpus.discover()
+    assert await shown(corpus) == {"Leading": False, "Motions": False}
+
+
+async def test_stray_units_follow_a_merge(corpus: Corpus) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    await corpus.discover()
+    merge(corpus, "Leading", "Motions")
+    await corpus.discover()
+    assert corpus.tasks() == [("Motions", "unreviewed", None, None, "u1 u2 u3 u4 u9")]
+    assert await shown(corpus) == {"Motions": True}
+
+
+async def test_a_cross_source_merge_keeps_the_stray_flag() -> None:
+    def task(task_id: str, confidence: float, **more: object) -> DiscoveredTask:
+        return DiscoveredTask(id=task_id, label=task_id, folio_iri="iri", confidence=confidence,
+                              metadata={"source_file": task_id}, **more)
+
+    job = DiscoveryJob(corpus_name="c", source_dir=Path("."), orphan_unit_ids=["u9"])
+    job.task_hierarchy = TaskHierarchy(
+        tasks=[task("a", 0.9), task("b", 0.5, has_orphans=True)],
+        task_unit_links={"a": ["u1"], "b": ["u9"]}, unit_task_links={"u1": ["a"], "u9": ["b"]})
+    job = await CrossSourceMergingStage().execute(job)
+    assert [(t.id, t.has_orphans) for t in job.task_hierarchy.tasks] == [("a", True)]
 
 
 @pytest.mark.parametrize("status", ["approved", "unreviewed"])
