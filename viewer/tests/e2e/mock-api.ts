@@ -7,7 +7,7 @@ export interface Call {
 	query: URLSearchParams;
 	body: any;
 }
-/** What a test answers with; `undefined` means the default answer. */
+/** What a test answers with; `undefined` means the default answer, status 0 an unreachable server. */
 export type Answer = { status?: number; json?: unknown; delay?: number } | undefined;
 
 export const unit = (id: string, over: object = {}) => ({
@@ -90,6 +90,7 @@ export async function mockApi(page: Page, answer: (call: Call) => Answer = () =>
 		calls.push(call);
 		const reply = answer(call) ?? { json: defaultAnswer(call) };
 		if (reply.delay) await new Promise((done) => setTimeout(done, reply.delay));
+		if (reply.status === 0) return route.abort();
 		await route.fulfill({ status: reply.status ?? 200, json: reply.json ?? null }).catch(() => {});
 	});
 	return calls;

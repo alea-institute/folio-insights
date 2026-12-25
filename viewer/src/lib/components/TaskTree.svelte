@@ -8,6 +8,7 @@
 		loadTaskTree,
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
+	import { clearNotice, reportFailure } from '$lib/stores/notice';
 	import { submitHierarchyEdit, type TaskTreeNode } from '$lib/api/client';
 
 	let { onselecttask }: { onselecttask?: (node: TaskTreeNode) => void } = $props();
@@ -52,13 +53,17 @@
 	) {
 		const corpus = $selectedCorpus;
 		if (!corpus || !dropNode?.data || !draggedNode?.data) return;
-		await submitHierarchyEdit(
+		const result = await submitHierarchyEdit(
 			corpus.id,
 			'move',
 			draggedNode.data.id,
 			dropNode.data.id,
 			position
 		);
+		if (result && 'error' in result) reportFailure('Task not moved.', result.error);
+		else clearNotice();
+		// The tree component has already moved the node; show what was stored.
+		await loadTaskTree(corpus.id, $taskTreeMode);
 	}
 </script>
 

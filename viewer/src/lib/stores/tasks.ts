@@ -18,6 +18,7 @@ import {
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
 import { onCorpusChange } from './corpus';
+import { clearNotice, reportFailure } from './notice';
 
 // ---------------------------------------------------------------------------
 // Tree state
@@ -194,14 +195,17 @@ export async function submitTaskReview(
 	note?: string
 ): Promise<void> {
 	const result = await apiReviewTask(corpusId, taskId, status, editedLabel, note);
-	if (!('error' in result)) {
-		// The reviewer may have moved on while the decision was saved.
-		if (get(selectedTaskId) === taskId) taskDetail.set(result);
-		taskAnnouncement.set(`Task ${status}`);
-		// Reload tree to reflect review status change
-		const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
-		await loadTaskTree(corpusId, mode);
+	if ('error' in result) {
+		reportFailure('Decision not saved.', result.error);
+		return;
 	}
+	clearNotice();
+	// The reviewer may have moved on while the decision was saved.
+	if (get(selectedTaskId) === taskId) taskDetail.set(result);
+	taskAnnouncement.set(`Task ${status}`);
+	// Reload tree and totals to reflect review status change
+	const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
+	await Promise.all([loadTaskTree(corpusId, mode), loadDiscoveryStats(corpusId)]);
 }
 
 /**

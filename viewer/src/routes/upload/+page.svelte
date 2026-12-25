@@ -29,6 +29,7 @@
 	import { uploadFiles, fetchCorpusFiles } from '$lib/api/client';
 	import type { CorpusFile } from '$lib/api/client';
 	import { newestLoad } from '$lib/latest';
+	import { clearNotice, reportFailure } from '$lib/stores/notice';
 	import {
 		submitJob,
 		cancelJob,
@@ -158,8 +159,11 @@
 		if (!corpus) return;
 		uploading = true;
 		const result = await uploadFiles(corpus.id, fileList);
-		if (!('error' in result) && $selectedCorpus?.id === corpus.id) {
-			await loadFiles(corpus.id);
+		if ('error' in result) {
+			reportFailure('Files not uploaded.', result.error);
+		} else {
+			clearNotice();
+			if ($selectedCorpus?.id === corpus.id) await loadFiles(corpus.id);
 		}
 		uploading = false;
 	}

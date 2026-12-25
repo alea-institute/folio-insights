@@ -15,7 +15,7 @@
 
 	async function save() {
 		const saved = key;
-		await submitReview(unitId, 'edited', corpus, text);
+		if (!(await submitReview(unitId, 'edited', corpus, text))) return;
 		dropDraft(saved);
 		$editorOpen = false;
 	}

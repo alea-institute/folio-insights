@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { submitReview } from '$lib/stores/review';
-	import { bulkApprove } from '$lib/api/client';
-	import { units, selectedUnit, refreshStats, loadUnits } from '$lib/stores/review';
-	import { selectedConcept, confidenceFilter } from '$lib/stores/tree';
+	import { approveAllHigh, units, selectedUnit } from '$lib/stores/review';
 	import { editorOpen } from '$lib/stores/review';
 
 	let { unitId, corpus }: { unitId: string; corpus: string } = $props();
@@ -27,18 +25,6 @@
 			$selectedUnit = list[idx + 1];
 		}
 	}
-
-	async function approveAllHigh() {
-		const result = await bulkApprove(corpus, undefined, 0.8);
-		if (!('error' in result)) {
-			await refreshStats(corpus);
-			const concept = $selectedConcept;
-			if (concept) {
-				const conf = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-				await loadUnits(corpus, concept.iri, conf);
-			}
-		}
-	}
 </script>
 
 <div class="review-controls" role="toolbar" aria-label="Review actions">
@@ -54,7 +40,7 @@
 	<button class="btn btn-skip" onclick={skip} title="Skip (S)">
 		Skip
 	</button>
-	<button class="btn btn-bulk" onclick={approveAllHigh} title="Approve All High (Shift+A)">
+	<button class="btn btn-bulk" onclick={() => approveAllHigh(corpus)} title="Approve All High (Shift+A)">
 		Approve All
 	</button>
 </div>
