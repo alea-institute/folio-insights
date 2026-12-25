@@ -360,4 +360,39 @@
 		background: var(--accent);
 		color: #fff;
 	}
+
+	/* Phone: one column that scrolls, each pane as wide as the screen. The panes' sizes are
+	   inline styles, set by dragging the dividers, so these need !important. */
+	@media (max-width: 700px) {
+		.three-pane {
+			flex-direction: column;
+			height: auto;
+			overflow: visible;
+		}
+
+		.pane-left {
+			width: 100% !important;
+			min-width: 0;
+			max-width: none;
+			height: 35vh;
+			border-right: 0;
+			border-bottom: 4px solid var(--border);
+		}
+
+		.pane-right {
+			flex: none;
+			overflow: visible;
+		}
+
+		.pane-detail,
+		.pane-source {
+			height: auto !important;
+			overflow: visible;
+		}
+
+		.divider,
+		.view-toggle {
+			display: none;
+		}
+	}
 </style>
