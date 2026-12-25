@@ -95,8 +95,22 @@ def source_uri_for(namespace: str, source_key: str) -> str:
         raise ValueError("the unit names no source file")
     # NFC before quoting: percent-encoded bytes can no longer be normalized (shards.minting).
     namespace, source_key = (unicodedata.normalize("NFC", s) for s in (namespace, source_key))
+    return _source_uri(namespace, source_key)
+
+
+def _source_uri(namespace: str, source_key: str) -> str:
     return (f"{SOURCE_URI_PREFIX}{quote(namespace, safe='')}:"
             f"{quote(source_key, safe='/')}")
+
+
+def earlier_source_uris(namespace: str, source_key: str) -> list[str]:
+    """The URIs this source could have before names were normalized: as given, and decomposed as
+    macOS stores it. Empty for a name that has one form only, such as an ASCII one."""
+    decomposed = [unicodedata.normalize("NFD", s) for s in (namespace, source_key)]
+    uris = dict.fromkeys([_source_uri(namespace, source_key), _source_uri(*decomposed),
+                          _source_uri(namespace, decomposed[1])])
+    uris.pop(source_uri_for(namespace, source_key), None)
+    return list(uris)
 
 
 def unit_hash(eligible: Eligible, unit: KnowledgeUnit) -> str:
@@ -257,6 +271,7 @@ __all__ = [
     "VERIFICATION_METHOD",
     "build_shard",
     "dependency_fields",
+    "earlier_source_uris",
     "extract_event_op_id",
     "extractor_model",
     "lineage_template_hashes",
