@@ -1,6 +1,7 @@
 /**
  * Svelte stores for review workflow state.
  */
+import { tick } from 'svelte';
 import { writable, get } from 'svelte/store';
 import {
 	fetchTree,
@@ -184,4 +185,6 @@ export function navigateUnit(direction: 'next' | 'prev'): void {
 
 	const newIdx = direction === 'next' ? Math.min(idx + 1, list.length - 1) : Math.max(idx - 1, 0);
 	selectedUnit.set(list[newIdx]);
+	void tick().then(() =>
+		document.querySelector('.unit-card.selected')?.scrollIntoView({ block: 'nearest' }));
 }

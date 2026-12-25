@@ -38,6 +38,15 @@
 		}
 	});
 
+	/** Scroll the tree to a task the keyboard selected. */
+	export async function reveal(node: TaskTreeNode) {
+		await treeRef?.scrollToPath(node.path, {
+			highlight: false, containerScroll: true, scrollOptions: { behavior: 'instant' },
+		});
+		// The tree draws only the rows near its own scroll position; the pane around it scrolls too.
+		document.querySelector('.task-tree .current')?.scrollIntoView({ block: 'nearest' });
+	}
+
 	function handleModeChange(mode: 'tasks_only' | 'all_concepts') {
 		$taskTreeMode = mode;
 		const corpus = $selectedCorpus;
@@ -135,9 +144,10 @@
 						<div
 							class="tree-node-content"
 							class:is-task={d.is_task}
+							class:current={d.id === $selectedTaskId}
 							class:is-structural={!d.is_task}
 							role="treeitem"
-							aria-selected={node.isSelected}
+							aria-selected={d.id === $selectedTaskId}
 							aria-expanded={node.hasChildren ? node.isExpanded : undefined}
 						>
 							<span class="node-label">{d.label}</span>
@@ -343,13 +353,12 @@
 		flex-shrink: 0;
 	}
 
-	/* Override treeview library selected-node styling */
-	:global(.task-tree .km-treeview--node-selected) {
-		background: var(--highlight) !important;
-		border-left: 2px solid var(--accent);
+	.current {
+		background: var(--highlight);
+		box-shadow: -2px 0 0 var(--accent);
 	}
 
-	:global(.task-tree .km-treeview--node-selected .node-label) {
+	.current .node-label {
 		color: var(--accent);
 	}
 
