@@ -8,6 +8,8 @@
 	import LoadingSkeleton from './LoadingSkeleton.svelte';
 	import type { KnowledgeUnitResponse } from '$lib/api/client';
 
+	let { corpus }: { corpus: string } = $props();
+
 	const extractionPathColors: Record<string, string> = {
 		entity_ruler: 'var(--cyan)',
 		llm: 'var(--purple)',
@@ -124,8 +126,8 @@
 
 						<!-- Review controls for selected unit -->
 						{#if isSelected}
-							<ReviewControls unitId={unit.id} />
-							<InlineEditor unitId={unit.id} initialText={unit.edited_text ?? unit.text} />
+							<ReviewControls unitId={unit.id} {corpus} />
+							<InlineEditor unitId={unit.id} {corpus} initialText={unit.edited_text ?? unit.text} />
 						{/if}
 					</div>
 				</div>

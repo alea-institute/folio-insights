@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { editorOpen, submitReview, selectedUnit } from '$lib/stores/review';
 
-	let { unitId, initialText, corpus = 'default' }: { unitId: string; initialText: string; corpus?: string } = $props();
+	let { unitId, initialText, corpus }: { unitId: string; initialText: string; corpus: string } = $props();
 
 	let text = $state('');
 	let charCount = $derived(text.length);

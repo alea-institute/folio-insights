@@ -131,8 +131,8 @@
 		}
 
 		if (unit && (focusedPane === 'detail' || focusedPane === 'tree')) {
-			if (e.key === 'a' || e.key === 'A') { submitReview(unit.id, 'approved'); return; }
-			if (e.key === 'r' || e.key === 'R') { submitReview(unit.id, 'rejected'); return; }
+			if (e.key === 'a' || e.key === 'A') { submitReview(unit.id, 'approved', corpusId); return; }
+			if (e.key === 'r' || e.key === 'R') { submitReview(unit.id, 'rejected', corpusId); return; }
 			if (e.key === 'e' || e.key === 'E') { $editorOpen = true; return; }
 			if (e.key === 's' || e.key === 'S') { navigateUnit('next'); return; }
 		}
@@ -215,7 +215,7 @@
 			aria-label="Knowledge unit detail"
 			onclick={() => (focusedPane = 'detail')}
 		>
-			<DetailView />
+			<DetailView corpus={corpusId} />
 		</div>
 
 		<!-- Vertical Divider -->
