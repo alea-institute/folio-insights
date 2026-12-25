@@ -273,6 +273,10 @@ def extract(
 
     click.echo("--- Extraction Summary ---")
     click.echo(f"Files processed:  {len(job.documents)}")
+    if failed := job.metadata.get("failed_sources"):
+        click.echo(f"Files not read:   {len(failed)}", err=True)
+        for name, reason in failed.items():
+            click.echo(f"  {name}: {reason}", err=True)
     click.echo(f"Units extracted:  {len(job.units)}")
     click.echo(f"  High confidence:   {len(gated['high'])}")
     click.echo(f"  Medium confidence: {len(gated['medium'])}")
@@ -308,7 +312,8 @@ def extract(
     "--resume/--no-resume",
     default=True,
     show_default=True,
-    help="Resume from last checkpoint.",
+    help="Resume from the last checkpoint and reuse a finished run whose units and approved "
+         "tasks are unchanged; --no-resume runs every stage again.",
 )
 @click.option(
     "--verbose", "-v",
@@ -395,6 +400,9 @@ def discover(
     contradiction_count = len(job.contradictions)
     orphan_count = len(job.orphan_unit_ids)
 
+    if orchestrator.reused:
+        click.echo("Nothing changed since the last run, so its results stand. "
+                   "Use --no-resume to run discovery again.")
     click.echo("--- Discovery Summary ---")
     click.echo(f"Tasks discovered:    {task_count}")
     click.echo(f"Contradictions found: {contradiction_count}")
@@ -471,6 +479,8 @@ def export(
     import json as _json
     import sqlite3
 
+    from folio_insights.services.unit_decisions import UNIT_DECISIONS_SQL, apply_unit_decisions
+
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
@@ -537,7 +547,9 @@ def export(
     extraction_path = corpus_dir / "extraction.json"
     if extraction_path.exists():
         ext_data = _json.loads(extraction_path.read_text(encoding="utf-8"))
-        all_units = {u["id"]: u for u in ext_data.get("units", [])}
+        all_units = apply_unit_decisions(
+            ext_data.get("units", []), conn.execute(UNIT_DECISIONS_SQL, (corpus_name,)),
+            drop_rejected=approved_only)
     else:
         all_units = {}
 

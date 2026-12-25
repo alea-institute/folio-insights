@@ -27,6 +27,7 @@ from folio_insights.pipeline.stages.base import InsightsJob, InsightsPipelineSta
 from folio_insights.services.bridge.ingestion_bridge import IngestionBridge
 from folio_insights.services.bridge.mapper_bridge import MapperBridge
 from folio_insights.services.corpus_registry import CorpusRegistry
+from folio_insights.services.source_text import read_source_text
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +250,13 @@ def source_files(source_dir: Path, output_root: Path) -> list[Path]:
     )
 
 
+def _name(file_path: Path, source_dir: Path) -> str:
+    """The source's name inside its folder. A name that is not UTF-8 is escaped: the output
+    is, and one such name must not lose the whole run."""
+    name = file_path.relative_to(source_dir).as_posix()
+    return name.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 class IngestionStage(InsightsPipelineStage):
     """Walk source directory and ingest all supported file formats."""
 
@@ -348,6 +356,9 @@ class IngestionStage(InsightsPipelineStage):
         )
         mapper_bridge = MapperBridge()
         ingested: dict[str, dict[str, Any]] = job.metadata.get("ingested", {})
+        # Sources that gave no text, and why. They stay out of the manifest, so the next run
+        # tries them again.
+        failed: dict[str, str] = {}
 
         for file_path in new_files:
             ext = file_path.suffix.lower()
@@ -369,10 +380,7 @@ class IngestionStage(InsightsPipelineStage):
                     if not elements:
                         if ext == ".md":
                             # Markdown is text on disk: re-read it to recover heading levels.
-                            raw_content = file_path.read_text(
-                                encoding="utf-8", errors="replace"
-                            )
-                            elements = _parse_markdown_elements(raw_content)
+                            elements = _parse_markdown_elements(read_source_text(file_path))
                         else:
                             # Use the text the bridge extracted, never the raw file: a binary
                             # container (.docx is a ZIP, .pdf) read as text yields container
@@ -406,9 +414,15 @@ class IngestionStage(InsightsPipelineStage):
                             "Skipping WPD file %s: DOCTOR_URL not configured",
                             file_path,
                         )
+                        failed[_name(file_path, source_dir)] = "WPD files need DOCTOR_URL, which is not set"
                         continue
                 else:
                     logger.warning("Skipping unsupported file: %s", file_path)
+                    continue
+
+                if not text.strip():
+                    logger.warning("No text could be read from %s, skipping", file_path)
+                    failed[_name(file_path, source_dir)] = "no text could be read"
                     continue
 
                 # Store ingested data
@@ -430,10 +444,13 @@ class IngestionStage(InsightsPipelineStage):
 
                 logger.info("Ingested: %s (%s, %d chars)", file_path.name, format_name, len(text))
 
-            except Exception:
+            except Exception as exc:
                 logger.exception("Failed to ingest %s, skipping", file_path)
+                failed[_name(file_path, source_dir)] = f"could not be read ({type(exc).__name__})"
 
         job.metadata["ingested"] = ingested
+        if failed:
+            job.metadata["failed_sources"] = failed
         job.metadata.setdefault("lineage", [])
         job.metadata["lineage"].append({
             "stage": "ingestion",

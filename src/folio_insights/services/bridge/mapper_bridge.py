@@ -24,6 +24,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from folio_insights.services.source_text import read_source_text
+
 logger = logging.getLogger(__name__)
 
 _mapper_path: str | None = None
@@ -132,19 +134,25 @@ class MapperBridge:
     def _parse_fallback(self, file_path: Path) -> list[dict[str, Any]]:
         """Basic CSV/TSV fallback when folio-mapper is not available."""
         import csv
+        import io
 
         ext = file_path.suffix.lower()
+        if ext not in {".csv", ".tsv"}:
+            # A workbook is a ZIP; its bytes are not rows.
+            logger.warning("Reading %s needs folio-mapper, which is unavailable", file_path)
+            return []
         delimiter = "\t" if ext == ".tsv" else ","
 
         items: list[dict[str, Any]] = []
         try:
-            with open(file_path, newline="", encoding="utf-8-sig") as f:
-                reader = csv.reader(f, delimiter=delimiter)
-                for i, row in enumerate(reader):
-                    text = " | ".join(cell.strip() for cell in row if cell.strip())
-                    if text:
-                        items.append({"text": text, "index": i})
+            reader = csv.reader(io.StringIO(read_source_text(file_path)), delimiter=delimiter)
+            for i, row in enumerate(reader):
+                text = " | ".join(cell.strip() for cell in row if cell.strip())
+                if text:
+                    items.append({"text": text, "index": i})
         except Exception:
+            # Rows read before the error would pass for the whole file.
             logger.exception("Fallback tabular parse failed for %s", file_path)
+            return []
 
         return items

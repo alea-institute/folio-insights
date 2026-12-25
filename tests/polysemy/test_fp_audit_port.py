@@ -11,10 +11,13 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from click.testing import CliRunner
+
 from folio_insights.llm.port import TaskLLM
 from folio_insights.llm.schemas import PolysemyVerdict
 from folio_insights.llm.templates import POLYSEMY_FP_AUDIT
 from folio_insights.polysemy import fp_audit
+from folio_insights.polysemy.cli import polysemy
 
 from tests.polysemy.test_fp_rate import _sample_record, _seed_jsonl
 
@@ -65,3 +68,19 @@ def test_injected_port_client_needs_no_route(tmp_path: pathlib.Path, monkeypatch
     result = fp_audit.run_llm_audit_pass(path, tmp_path / "audit.md", llm=fake)
     assert result == {"total": 1, "agreements": 1, "disagreements": 0}
     assert fake.calls == [(PolysemyVerdict, POLYSEMY_FP_AUDIT)]
+
+
+def test_an_audit_whose_calls_fail_does_not_look_clean(tmp_path: pathlib.Path, monkeypatch) -> None:  # noqa: ANN001
+    """With a bad key every call fails; "0 disagreements (of 2)" would read as agreement."""
+    def refuse(self, prompt, schema=None, *, template=None, temperature=0.0):  # noqa: ANN001, ANN202
+        raise RuntimeError("401 invalid credentials")
+
+    monkeypatch.setattr(TaskLLM, "structured_model_sync", refuse)
+    path = _seed_jsonl(tmp_path, [_sample_record(cluster_id=f"fi:C_{i}") for i in range(2)])
+    report = tmp_path / "audit.md"
+    result = CliRunner().invoke(polysemy, [
+        "audit", "--dispositions-path", str(path), "--emit-disagreements", "--report-path", str(report),
+    ])
+    assert result.exit_code == 1, result.output
+    assert "2 of 2 LLM calls failed" in " ".join(result.output.split())
+    assert "**Not audited (the LLM call failed):** 2" in report.read_text("utf-8")
