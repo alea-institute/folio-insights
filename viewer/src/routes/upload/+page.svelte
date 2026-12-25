@@ -29,7 +29,8 @@
 	import { uploadFiles, fetchCorpusFiles } from '$lib/api/client';
 	import type { CorpusFile } from '$lib/api/client';
 	import { newestLoad } from '$lib/latest';
-	import { clearNotice, reportFailure } from '$lib/stores/notice';
+	import { clearNotice, notice, reportFailure } from '$lib/stores/notice';
+	import { pickSources, skippedMessage } from '$lib/sources';
 	import {
 		submitJob,
 		cancelJob,
@@ -193,12 +194,18 @@
 	async function handleFiles(fileList: FileList) {
 		const corpus = $selectedCorpus;
 		if (!corpus) return;
+		const { send, skipped } = pickSources(fileList);
+		if (send.length === 0) {
+			notice.set(`No files uploaded. ${skipped.length ? skippedMessage(skipped) : 'The folder holds none.'}`);
+			return;
+		}
 		uploading = true;
-		const result = await uploadFiles(corpus.id, fileList);
+		const result = await uploadFiles(corpus.id, send);
 		if ('error' in result) {
 			reportFailure('Files not uploaded.', result.error);
 		} else {
-			clearNotice();
+			if (skipped.length) notice.set(skippedMessage(skipped));
+			else clearNotice();
 			loadCorpora(); // its file count changed
 			if ($selectedCorpus?.id === corpus.id) await loadFiles(corpus.id);
 		}

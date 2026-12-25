@@ -77,6 +77,6 @@ test('the corpus list counts new files at once', async ({ page }, testInfo) => {
 	await page.goto('/upload');
 	const row = page.getByRole('listbox', { name: 'Corpus list' }).getByRole('option');
 	await expect(row).toContainText('1 file');
-	await page.locator('input[type=file]').first().setInputFiles(testInfo.file);
+	await page.locator('input[type=file]').first().setInputFiles(testInfo.file.replace(/[^/]+$/, 'fixtures/matter/notes.md'));
 	await expect(row).toContainText('2 files');
 });

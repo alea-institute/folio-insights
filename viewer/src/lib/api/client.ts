@@ -272,7 +272,8 @@ export async function uploadFiles(
 ): Promise<{ uploaded: Array<{ filename: string; size: number }>; count: number } | { error: string }> {
 	const formData = new FormData();
 	for (const file of files) {
-		formData.append('files', file);
+		// Without a name, a browser sends a picked folder's path, which the server refuses.
+		formData.append('files', file, file.name);
 	}
 	try {
 		const res = await apiFetch(`${API_BASE}/api/v1/corpus/${corpusId}/upload`, {
