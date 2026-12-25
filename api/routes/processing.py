@@ -199,11 +199,6 @@ async def start_processing(
             detail=f"force cannot apply while job {latest.id} is {latest.status.value}; "
                    "cancel it first",
         )
-    if force:
-        registry_path = output / corpus_id / f"corpus-{corpus_id}.json"
-        if registry_path.exists():
-            registry_path.unlink()
-            logger.info("Cleared corpus registry for force re-processing: %s", corpus_id)
 
     payload = {
         "corpus_name": corpus_id,
@@ -211,6 +206,10 @@ async def start_processing(
         "source_dir": str((output / corpus_id / "sources").resolve()),
         "llm": llm_payload(options),
     }
+    if force:
+        # The job clears the registry when it starts. Clearing it here would also hit a request
+        # that is then refused, or that replays a finished job.
+        payload["force"] = True
     return await asyncio.to_thread(
         submit_or_http_error, view, corpus_id=corpus_id, payload=payload,
         api_key=x_llm_api_key, idempotency_key=idempotency_key,
