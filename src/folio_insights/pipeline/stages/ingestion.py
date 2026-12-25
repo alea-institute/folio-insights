@@ -16,6 +16,13 @@ import httpx
 
 from folio_insights.config import Settings, get_settings
 from folio_insights.models.corpus import CorpusDocument
+from folio_insights.pipeline.carry_forward import (
+    CARRIED,
+    EVIDENCE,
+    REPROCESS,
+    UNCHANGED,
+    PreviousExtraction,
+)
 from folio_insights.pipeline.stages.base import InsightsJob, InsightsPipelineStage
 from folio_insights.services.bridge.ingestion_bridge import IngestionBridge
 from folio_insights.services.bridge.mapper_bridge import MapperBridge
@@ -243,7 +250,7 @@ class IngestionStage(InsightsPipelineStage):
         """Ingest files from job.source_dir.
 
         For each supported file:
-        1. Check corpus_registry -- skip if already processed
+        1. Check corpus_registry -- carry its units forward if already processed
         2. Route to the appropriate ingestor
         3. Create CorpusDocument and store ingested data in job.metadata
         """
@@ -289,12 +296,30 @@ class IngestionStage(InsightsPipelineStage):
             source_paths[file_path] = destination
 
         # Hash original inputs while looking up their recorded output-relative paths.
-        new_files = [
-            f for f in all_files
-            if registry.needs_processing(
-                f, recorded_path=source_paths[f].relative_to(output_root).as_posix()
+        keys = {f: source_paths[f].relative_to(output_root).as_posix() for f in all_files}
+        previous = (
+            None if job.metadata.pop(REPROCESS, False)
+            else PreviousExtraction.load(corpus_dir, atomic=settings.atomic_extraction)
+        )
+        carried = set() if previous is None else previous.reusable(
+            keys[f] for f in all_files
+            if not registry.needs_processing(f, recorded_path=keys[f])
+        )
+        new_files = [f for f in all_files if keys[f] not in carried]
+
+        if carried:
+            job.documents.extend(
+                d for d in registry.manifest.documents if d.file_path in carried
             )
-        ]
+            units = [u for u in previous.units if u.source_file in carried]
+            if not new_files and len(job.documents) == len(registry.manifest.documents):
+                logger.info("No source changed in %s", source_dir)
+                job.units = units
+                job.metadata["ingested"] = {}
+                job.metadata[UNCHANGED] = True
+                return job
+            job.metadata[CARRIED] = [u.model_dump(mode="json") for u in units]
+            job.metadata[EVIDENCE] = {"summary": previous.summary}
 
         if not new_files:
             logger.info("No new files to process in %s", source_dir)

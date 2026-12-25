@@ -50,6 +50,12 @@ def _counter(value: object, name: str) -> int:
     raise ValueError(f"{name} must be an integer")
 
 
+def _text(value: object, name: str) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    raise ValueError(f"{name} must be a string")
+
+
 def _activity_events(activity_log: object) -> list[tuple[float, str, str]]:
     if activity_log is None:
         return []
@@ -81,6 +87,10 @@ def import_legacy_jobs(jobs_dir: Path, queue: SQLiteJobQueue) -> list[dict[str, 
                 raise ValueError("progress_pct exceeds SQLite integer range")
             total_units = _counter(data.get("total_units"), "total_units")
             events = _activity_events(data.get("activity_log"))
+            current_stage = _text(data.get("current_stage"), "current_stage")
+            error = _text(data.get("error"), "error")
+            # An escaped lone surrogate parses, but SQLite cannot store it.
+            json.dumps(data, ensure_ascii=False).encode("utf-8")
         except (OSError, json.JSONDecodeError, UnicodeError, KeyError) as exc:
             out.append({"file": path.name, "outcome": f"skipped ({type(exc).__name__})"})
             continue
@@ -92,7 +102,6 @@ def import_legacy_jobs(jobs_dir: Path, queue: SQLiteJobQueue) -> list[dict[str, 
         else:
             kind, corpus = "extract", corpus_key
         status = _STATUS.get(legacy_status, JobStatus.FAILED)
-        error = data.get("error")
         if legacy_status in ("pending", "processing"):
             error = ORPHANED
         try:
@@ -103,7 +112,7 @@ def import_legacy_jobs(jobs_dir: Path, queue: SQLiteJobQueue) -> list[dict[str, 
                 status=status,
                 created_at=_ts(data.get("created_at")),
                 updated_at=_ts(data.get("updated_at")),
-                current_stage=data.get("current_stage"),
+                current_stage=current_stage,
                 progress_pct=progress_pct,
                 result={"total_units": total_units},
                 error=error,

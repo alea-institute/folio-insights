@@ -16,17 +16,22 @@ from folio_insights.models.knowledge_unit import (
 )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    if os.environ.get("FOLIO_INSIGHTS_PERF") == "1":
-        return
+# marker -> (environment flag that must be "1", why the marked tests are opt-in)
+_OPT_IN_MARKERS = {
+    "perf": ("FOLIO_INSIGHTS_PERF", "wall-clock SLO benchmarks are opt-in"),
+    "gate5": ("GATE5_REQUIRED", "Gate 5 publishes images to a public registry"),
+}
 
-    skip_perf = pytest.mark.skipif(
-        True, reason="wall-clock SLO benchmarks are opt-in (FOLIO_INSIGHTS_PERF=1)"
-    )
-    for item in items:
-        if item.get_closest_marker("perf") is not None:
-            # Show the opt-in reason before benchmark-specific prerequisites.
-            item.add_marker(skip_perf, append=False)
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for marker, (flag, why) in _OPT_IN_MARKERS.items():
+        if os.environ.get(flag) == "1":
+            continue
+        skip = pytest.mark.skipif(True, reason=f"{why} ({flag}=1)")
+        for item in items:
+            if item.get_closest_marker(marker) is not None:
+                # Show the opt-in reason before benchmark-specific prerequisites.
+                item.add_marker(skip, append=False)
 
 
 @pytest.fixture(autouse=True)
