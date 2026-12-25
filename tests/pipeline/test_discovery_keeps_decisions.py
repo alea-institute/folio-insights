@@ -309,25 +309,33 @@ async def test_a_parent_loop_is_broken_so_the_tree_still_shows_both_tasks(corpus
     assert {t[0]: t[3] for t in corpus.tasks()} == {"Leading": "Motions", "Motions": None}
 
 
-@pytest.mark.parametrize("old_id", [False, True])
-async def test_a_heading_repeated_in_another_place_keeps_its_units(
-    tmp_path: Path, old_id: bool
+async def test_a_heading_repeated_in_another_place_keeps_its_units(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    # Motions comes first: the stub model sends every stray unit there.
+    corpus.extract(Motions="u3", Leading="u1", LEADING="u2")
+    await corpus.discover()
+    assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1 u2"), ("Motions", "u3")]
+    corpus.edit("delete", corpus.ids()["Leading"], None, "Deleted task: Leading")
+    corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+    await corpus.discover()
+    assert [t[0] for t in corpus.tasks()] == ["Motions"]
+
+
+@pytest.mark.parametrize("recorded_id", [None, "random-id-of-an-older-version"])
+async def test_a_repeated_heading_that_was_deleted_gives_no_unit_to_another_task(
+    tmp_path: Path, recorded_id: str | None
 ) -> None:
     corpus = Corpus(tmp_path)
-    corpus.extract(Motions="u3", Leading="u1", LEADING="u2")
+    corpus.extract(Leading="u1", Motions="u2", MOTIONS="u3")
+    await corpus.discover()
+    deleted = corpus.ids()["Motions"]
+    corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", deleted)
+    corpus.sql("DELETE FROM task_decisions WHERE task_id = ?", deleted)
+    corpus.edit("delete", recorded_id or deleted, None, "Deleted task: Motions")
     for _ in range(2):
         job = await corpus.discover()
-        assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1 u2"), ("Motions", "u3")]
-        assert job.orphan_unit_ids == []
-
-    # Deleted, under this run's ID or one from before IDs were stable: no unit may move.
-    deleted = "an-id-from-an-older-run" if old_id else corpus.ids()["Leading"]
-    corpus.edit("delete", deleted, None, "Deleted task: Leading")
-    corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", corpus.ids()["Leading"])
-    corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
-    job = await corpus.discover()
-    assert [(t[0], t[4]) for t in corpus.tasks()] == [("Motions", "u3")]
-    assert set(job.orphan_unit_ids) == {"u1", "u2"}
+        assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1")]
+        assert set(job.orphan_unit_ids) == {"u2", "u3"}
 
 
 async def test_a_subsection_of_a_repeated_heading_joins_the_task_that_stays(tmp_path: Path) -> None:
