@@ -11,8 +11,13 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from api.auth import WRITE_GUARD
-from api.models.processing import CorpusCreateRequest, CorpusInfo, slugify
-from api.services.job_manager import DISCOVER_KIND, EXTRACT_KIND, get_runtime
+from api.models.processing import CorpusCreateRequest, CorpusInfo, ProcessingStatus, slugify
+from api.services.job_manager import (
+    DISCOVER_KIND,
+    EXTRACT_KIND,
+    get_runtime,
+    to_processing_job,
+)
 from folio_insights.jobs import JobStatus
 
 router = APIRouter(prefix="/api/v1", tags=["corpus"], dependencies=WRITE_GUARD)
@@ -46,8 +51,63 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _epoch(iso: object) -> float:
+    try:
+        return datetime.fromisoformat(str(iso)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _legacy_status(corpus_id: str, created: float) -> tuple[str | None, str | None]:
+    """Status and end time from a pre-queue job file nobody imported (``jobs import-legacy``)."""
+    try:
+        data = json.loads(
+            (_output_dir() / ".jobs" / f"{corpus_id}.json").read_text(encoding="utf-8"))
+        status = data.get("status")
+    except (OSError, ValueError, AttributeError):
+        return None, None
+    if _epoch(data.get("updated_at")) < created:
+        return None, None
+    if status == "completed":
+        return "completed", data.get("updated_at")
+    # The process that ran an unfinished legacy job is gone, so the import calls it failed too.
+    return ("failed", None) if status in ("failed", "pending", "processing") else (None, None)
+
+
+def _last_output(corpus_id: str) -> tuple[bool, str | None]:
+    """Whether the corpus has extraction output, and when its manifest says it was written."""
+    cdir = _corpus_dir(corpus_id)
+    if not (cdir / "extraction.json").exists():
+        return False, None
+    try:
+        manifest = json.loads((cdir / f"corpus-{corpus_id}.json").read_text(encoding="utf-8"))
+        return True, manifest.get("updated_at")
+    except (OSError, ValueError, AttributeError):
+        return True, None
+
+
+def _processing_state(corpus_id: str, created_at: str) -> tuple[str, str | None]:
+    """The corpus's extraction status and the time of its last finished extraction.
+
+    The durable queue is the record. A job older than the corpus belongs to a deleted corpus of
+    the same name.
+    """
+    created = _epoch(created_at)
+    has_output, written_at = _last_output(corpus_id)
+    queue = get_runtime().queue
+    job = queue.latest_for(EXTRACT_KIND, corpus_id)
+    if job is not None and job.created_at >= created:
+        view = to_processing_job(queue, job, corpus_id)
+        done = view.status is ProcessingStatus.COMPLETED
+        return view.status.value, view.updated_at if done else written_at
+    status, ended_at = _legacy_status(corpus_id, created)
+    if status is not None:
+        return status, ended_at or written_at
+    return ("completed" if has_output else "not_processed"), written_at
+
+
 def _read_corpus_info(corpus_id: str) -> CorpusInfo:
-    """Read corpus metadata from disk and return a CorpusInfo model."""
+    """Read corpus metadata from disk, and its status from the job queue."""
     meta_path = _corpus_meta_path(corpus_id)
     if not meta_path.exists():
         raise HTTPException(status_code=404, detail=f"Corpus '{corpus_id}' not found")
@@ -55,29 +115,7 @@ def _read_corpus_info(corpus_id: str) -> CorpusInfo:
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     sources = _sources_dir(corpus_id)
     file_count = len([f for f in sources.iterdir() if f.is_file()]) if sources.exists() else 0
-
-    # Determine processing status from job file
-    processing_status = "not_processed"
-    last_processed = None
-    job_path = _output_dir() / ".jobs" / f"{corpus_id}.json"
-    if job_path.exists():
-        try:
-            job_data = json.loads(job_path.read_text(encoding="utf-8"))
-            job_status = job_data.get("status", "")
-            if job_status == "completed":
-                processing_status = "completed"
-                last_processed = job_data.get("updated_at")
-            elif job_status == "processing":
-                processing_status = "processing"
-            elif job_status == "failed":
-                processing_status = "failed"
-            elif job_status == "pending":
-                processing_status = "pending"
-        except (json.JSONDecodeError, KeyError):
-            pass
-    elif (_corpus_dir(corpus_id) / "extraction.json").exists():
-        # Fallback: extraction.json exists but no job file
-        processing_status = "completed"
+    processing_status, last_processed = _processing_state(corpus_id, meta["created_at"])
 
     return CorpusInfo(
         id=meta["id"],
@@ -118,6 +156,10 @@ async def create_corpus(body: CorpusCreateRequest) -> CorpusInfo:
 @router.get("/corpora")
 async def list_corpora() -> list[CorpusInfo]:
     """List all corpora found in the output directory."""
+    return await asyncio.to_thread(_list_corpora)
+
+
+def _list_corpora() -> list[CorpusInfo]:
     output = _output_dir()
     if not output.exists():
         return []
@@ -135,7 +177,7 @@ async def list_corpora() -> list[CorpusInfo]:
 @router.get("/corpora/{corpus_id}")
 async def get_corpus(corpus_id: str) -> CorpusInfo:
     """Get details for a single corpus."""
-    return _read_corpus_info(corpus_id)
+    return await asyncio.to_thread(_read_corpus_info, corpus_id)
 
 
 def _release_jobs(corpus_id: str) -> None:

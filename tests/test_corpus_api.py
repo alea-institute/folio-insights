@@ -10,7 +10,8 @@ from httpx import ASGITransport, AsyncClient
 
 from api import main as api_main
 from api.main import app
-from api.services.job_manager import reset_runtime
+from api.services.job_manager import get_runtime, reset_runtime
+from folio_insights.jobs import JobStatus
 
 
 # ---------------------------------------------------------------------------
@@ -143,3 +144,88 @@ async def test_slugify_special_characters(client: AsyncClient):
     assert resp.status_code == 201
     data = resp.json()
     assert data["id"] == "my-test-corpus-v2"
+
+
+# ---------------------------------------------------------------------------
+# Processing status comes from the durable job queue
+# ---------------------------------------------------------------------------
+
+
+async def _status(client: AsyncClient) -> tuple[str, str | None]:
+    listed = (await client.get("/api/v1/corpora")).json()[0]
+    assert (await client.get("/api/v1/corpora/alpha")).json() == listed
+    return listed["processing_status"], listed["last_processed"]
+
+
+def _enqueue(status: JobStatus = JobStatus.QUEUED):
+    queue = get_runtime().queue
+    job, _created = queue.enqueue("extract", corpus_id="alpha", status=status, max_attempts=1)
+    return queue, job
+
+
+def _write_output(corpus_dir: Path, written_at: str) -> None:
+    (corpus_dir / "extraction.json").write_text('{"units": []}')
+    (corpus_dir / "corpus-alpha.json").write_text(json.dumps(
+        {"name": "alpha", "documents": [], "created_at": written_at, "updated_at": written_at}))
+
+
+async def test_status_follows_a_job_through_the_queue(client: AsyncClient):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    assert await _status(client) == ("not_processed", None)
+
+    queue, _job = _enqueue()
+    assert (await _status(client))[0] == "pending"
+    lease = queue.lease("worker")
+    assert (await _status(client))[0] == "processing"
+    queue.complete(lease, {"total_units": 1})
+    status, last_processed = await _status(client)
+    assert status == "completed" and last_processed is not None
+
+
+async def test_status_shows_a_failed_run_and_keeps_the_last_good_date(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    written = "2099-01-02T00:00:00+00:00"
+    _write_output(configure_tmp_output / "alpha", written)
+    assert await _status(client) == ("completed", written)
+
+    queue, _job = _enqueue()
+    queue.fail(queue.lease("worker"), "boom", retry=False)
+    assert await _status(client) == ("failed", written)
+
+
+@pytest.mark.parametrize("status", ["needs_credentials", "cancelled"])
+async def test_status_shows_a_paused_or_cancelled_job(client: AsyncClient, status: str):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    queue, job = _enqueue(JobStatus.NEEDS_CREDENTIALS)
+    if status == "cancelled":
+        queue.request_cancel(job.id)
+    assert (await _status(client))[0] == status
+
+
+async def test_a_recreated_corpus_does_not_inherit_the_old_ones_job(client: AsyncClient):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    queue, _job = _enqueue()
+    queue.complete(queue.lease("worker"), {"total_units": 1})
+    assert (await client.delete("/api/v1/corpora/alpha")).status_code == 204
+
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    assert await _status(client) == ("not_processed", None)
+
+
+@pytest.mark.parametrize(("legacy", "expected"),
+                         [("completed", "completed"), ("failed", "failed"),
+                          ("processing", "failed"), ("pending", "failed")])
+async def test_a_pre_queue_job_file_still_counts_until_a_job_runs(
+    client: AsyncClient, configure_tmp_output: Path, legacy: str, expected: str
+):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    jobs = configure_tmp_output / ".jobs"
+    jobs.mkdir()
+    (jobs / "alpha.json").write_text(json.dumps(
+        {"status": legacy, "updated_at": "2099-01-02T00:00:00+00:00"}))
+    assert (await _status(client))[0] == expected
+
+    _enqueue()
+    assert (await _status(client))[0] == "pending"
