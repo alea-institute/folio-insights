@@ -28,7 +28,11 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse, Res
 from pydantic import BaseModel
 
 from api.auth import WRITE_GUARD, require_operator
-from folio_insights.services.unit_decisions import UNIT_DECISIONS_SQL, apply_unit_decisions
+from folio_insights.services.unit_decisions import (
+    APPROVED_TASK_STATUSES,
+    UNIT_DECISIONS_SQL,
+    apply_unit_decisions,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["export"], dependencies=WRITE_GUARD)
 
@@ -170,8 +174,8 @@ async def export_html(corpus_id: str) -> HTMLResponse:
 
 
 def _get_approved_tasks(tasks: list[dict]) -> list[dict]:
-    """Filter to approved tasks only."""
-    return [t for t in tasks if t.get("status") == "approved"]
+    """The tasks a reviewer approved, as found or with a corrected label."""
+    return [t for t in tasks if t.get("status") in APPROVED_TASK_STATUSES]
 
 
 @router.get("/corpus/{corpus_id}/export/owl", dependencies=_OPERATOR)

@@ -1,9 +1,13 @@
-"""Apply reviewers' unit decisions to the machine's units before anything is exported."""
+"""Which tasks an export takes, and reviewers' unit decisions applied to the machine's units."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from typing import Any
+
+#: Statuses of the tasks an approved-only export takes. Correcting a task's label accepts the task:
+#: the task tree marks it as approved, and discovery locks it like an approved one.
+APPROVED_TASK_STATUSES = ("approved", "edited")
 
 #: Columns :func:`apply_unit_decisions` reads.
 UNIT_DECISIONS_SQL = (
