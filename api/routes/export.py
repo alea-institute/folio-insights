@@ -284,21 +284,8 @@ async def export_validation(corpus_id: str) -> JSONResponse:
     # Now build graph for validation
     from src.folio_insights.services.iri_manager import IRIManager
 
-    iri_manager = IRIManager(db_path)
-    iri_map: dict[str, str] = {}
     corpus = metadata.get("corpus", corpus_id)
-    for task in approved:
-        if task.get("folio_iri"):
-            iri_map[task["id"]] = task["folio_iri"]
-        else:
-            iri_map[task["id"]] = await iri_manager.get_or_create_iri(
-                task["id"], "task", corpus
-            )
-    for task in approved:
-        for unit in units_by_task.get(task["id"], []):
-            iri_map[unit["id"]] = await iri_manager.get_or_create_iri(
-                unit["id"], "unit", corpus
-            )
+    iri_map = await IRIManager(db_path).export_iris(approved, units_by_task, corpus)
 
     serializer = OWLSerializer()
     graph = serializer.build_graph(
@@ -392,21 +379,8 @@ async def export_bundle(
     from src.folio_insights.services.owl_serializer import OWLSerializer
     from src.folio_insights.services.iri_manager import IRIManager
 
-    iri_manager = IRIManager(db_path)
-    iri_map: dict[str, str] = {}
     corpus = metadata.get("corpus", corpus_id)
-    for task in approved:
-        if task.get("folio_iri"):
-            iri_map[task["id"]] = task["folio_iri"]
-        else:
-            iri_map[task["id"]] = await iri_manager.get_or_create_iri(
-                task["id"], "task", corpus
-            )
-    for task in approved:
-        for unit in units_by_task.get(task["id"], []):
-            iri_map[unit["id"]] = await iri_manager.get_or_create_iri(
-                unit["id"], "unit", corpus
-            )
+    iri_map = await IRIManager(db_path).export_iris(approved, units_by_task, corpus)
 
     serializer = OWLSerializer()
     graph = serializer.build_graph(
