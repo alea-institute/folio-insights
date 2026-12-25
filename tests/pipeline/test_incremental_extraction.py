@@ -462,3 +462,16 @@ def test_carried_units_drop_similarity_notes_that_deduplication_recomputes() -> 
     merge_carried_units(job)
 
     assert [e.action for e in job.units[0].lineage] == ["merge"]
+
+
+async def test_resume_from_an_older_dedup_checkpoint_does_not_claim_nothing_was_absorbed(
+    corpus: Corpus,
+) -> None:
+    corpus.write("a", "alpha")
+    unit = KnowledgeUnit(text="alpha", original_span=Span(start=0, end=1, source_file="f"),
+                         unit_type=KnowledgeType.ADVICE, source_file="f", confidence=0.9)
+    for stage in ("ingestion", "units", "deduplicator"):  # saved before absorption was recorded
+        PipelineCheckpoint.save(stage, InsightsJob(corpus_name="c", source_dir=corpus.src,
+                                                   units=[unit]), corpus.out / "c")
+    await corpus.process(queued=False)
+    assert "absorbed_sources" not in corpus.output()["summary"]
