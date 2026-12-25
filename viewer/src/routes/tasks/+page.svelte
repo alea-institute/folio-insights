@@ -99,7 +99,9 @@
 
 	async function handleCreateTask(label: string, parentTaskId: string | null, taskType: string) {
 		if (!corpusId) return;
-		const result = await createTask(corpusId, label, undefined, parentTaskId ?? undefined);
+		const result = await createTask(
+			corpusId, label, undefined, parentTaskId ?? undefined, taskType === 'procedural'
+		);
 		if ('error' in result) {
 			createError = `Task not created. ${readableError(result.error)}`;
 			return;

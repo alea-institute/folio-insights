@@ -114,6 +114,7 @@
 				aria-selected={isSelected}
 				onclick={() => selectCorpus(corpus)}
 				onkeydown={(e) => {
+					if (e.target !== e.currentTarget) return; // the delete button's own key press
 					if (e.key === 'Enter' || e.key === ' ') {
 						e.preventDefault();
 						selectCorpus(corpus);
