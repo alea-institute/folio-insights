@@ -213,16 +213,67 @@ async def test_units_of_a_deleted_task_join_no_other_task_but_stray_units_do(
         assert set(job.orphan_unit_ids) >= {"u3", "u4", "u5", "u6"}
 
 
-async def delete(corpus: Corpus, label: str) -> None:
-    """Delete a task through the API, as the reviewer does."""
+async def api_call(corpus: Corpus, method: str, path: str, body: dict | None = None):  # noqa: ANN201
+    """Ask the API what the reviewer's screen asks it, about this corpus."""
     from httpx import ASGITransport, AsyncClient
 
     from api import main
 
     main.configure(output_dir=corpus.tmp)
     async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as api:
-        answer = await api.delete(f"/api/v1/corpus/{corpus.name}/tasks/{corpus.ids()[label]}")
-    assert answer.status_code == 204
+        answer = await api.request(method, f"/api/v1/corpus/{corpus.name}/{path}", json=body)
+    assert answer.status_code < 300, answer.text
+    return answer.json() if answer.content else None
+
+
+async def delete(corpus: Corpus, label: str) -> None:
+    """Delete a task through the API, as the reviewer does."""
+    await api_call(corpus, "DELETE", f"tasks/{corpus.ids()[label]}")
+
+
+async def merge_by_api(corpus: Corpus, source: str, target: str) -> None:
+    ids = corpus.ids()
+    await api_call(corpus, "POST", "tasks/hierarchy-edit", {
+        "edit_type": "merge", "source_task_id": ids[source], "target_task_id": ids[target]})
+
+
+def give_old_ids(corpus: Corpus) -> None:
+    """The IDs a version before stable IDs left: random, in review.db and in the output files."""
+    for label, old in corpus.ids().items():
+        new = f"random-{label}"
+        for table, column in (("task_decisions", "task_id"), ("task_decisions", "parent_task_id"),
+                              ("task_unit_links", "task_id"), ("contradictions", "task_id")):
+            corpus.sql(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", new, old)
+        for name in ("discovery.json", "task_tree.json"):
+            file = corpus.dir / name
+            file.write_text(file.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+
+@pytest.mark.parametrize("when", ["before the upgrade", "after it", "after a run"])
+async def test_a_merge_of_a_task_with_an_old_id_stays(corpus: Corpus, when: str) -> None:
+    give_old_ids(corpus)
+    if when == "after a run":
+        await corpus.discover()
+    await merge_by_api(corpus, "Junk", "Motions")
+    if when == "before the upgrade":  # that version kept only the ID of the merged task
+        corpus.sql("DROP TABLE IF EXISTS removed_task_labels")
+    corpus.extract(Leading="u1 u2", Motions="u3 u4", Junk="u5 u6 u7")
+    for _ in range(3):
+        job = await corpus.discover()
+        assert [(t[0], t[4]) for t in corpus.tasks()] == [
+            ("Leading", "u1 u2"), ("Motions", "u3 u4 u5 u6 u7")]
+        assert job.orphan_unit_ids == []
+
+
+@pytest.mark.parametrize("label", ["Junk", "Scrap"])
+async def test_a_removed_task_stays_gone_under_both_its_labels(corpus: Corpus, label: str) -> None:
+    give_old_ids(corpus)
+    corpus.decide("Junk", "edited", "Scrap")
+    await delete(corpus, "Junk")
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", label: "u5 u6"})
+    job = await corpus.discover()
+    assert [(t[0], t[4]) for t in corpus.tasks()] == [("Leading", "u1 u2"), ("Motions", "u3 u4")]
+    assert set(job.orphan_unit_ids) == {"u5", "u6"}
 
 
 @pytest.mark.parametrize("merged_first", [False, True])

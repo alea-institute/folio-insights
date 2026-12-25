@@ -44,6 +44,7 @@ code creates): opening an existing review.db still writes nothing, and the read 
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -173,6 +174,13 @@ CREATE TABLE IF NOT EXISTS deleted_task_units (
     PRIMARY KEY (corpus_name, task_id, unit_id)
 );
 
+CREATE TABLE IF NOT EXISTS removed_task_labels (
+    corpus_name TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    PRIMARY KEY (corpus_name, task_id, label)
+);
+
 CREATE TABLE IF NOT EXISTS hierarchy_edits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     corpus_name TEXT NOT NULL,
@@ -227,6 +235,17 @@ CREATE INDEX IF NOT EXISTS idx_contradiction_task ON contradictions(task_id);
 CREATE INDEX IF NOT EXISTS idx_iri_entity ON iri_registry(entity_id);
 CREATE INDEX IF NOT EXISTS idx_iri_iri ON iri_registry(iri);
 """ + ANNOTATION_SCHEMA_SQL
+
+
+async def keep_removed_labels(db: Any, corpus_name: str, task_id: str) -> None:
+    """Keep both labels of a task about to go: the source names it by one of them, and an ID
+    from before IDs were stable does not follow from the label."""
+    for column in ("edited_label", "label"):
+        await db.execute(
+            "INSERT OR IGNORE INTO removed_task_labels (corpus_name, task_id, label) "
+            f"SELECT corpus_name, task_id, {column} FROM task_decisions "
+            f"WHERE task_id = ? AND corpus_name = ? AND COALESCE({column}, '') != ''",
+            (task_id, corpus_name))
 
 
 async def ensure_annotation_schema(db: Any) -> None:
@@ -374,6 +393,46 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.commit()
 
     logger.info("Persisted discovery results to review.db for corpus '%s'", corpus_name)
+
+
+async def recover_removed_labels(db_path: Path, corpus_name: str, discovery_json: Path) -> None:
+    """Store the labels of tasks merged away before merges kept them.
+
+    The last run's ``discovery.json`` still names those tasks. Call this before the next run
+    replaces that file. Without such a merge, nothing is written.
+    """
+    import aiosqlite
+
+    if not (db_path.exists() and discovery_json.exists()):
+        return
+    async with aiosqlite.connect(str(db_path)) as db:
+        tables = {r[0] for r in await db.execute_fetchall(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if not {"task_decisions", "hierarchy_edits"} <= tables:
+            return
+        kept = {r[0] for r in await db.execute_fetchall(
+            "SELECT task_id FROM removed_task_labels WHERE corpus_name = ?", (corpus_name,))
+        } if "removed_task_labels" in tables else set()
+        missing = {r[0] for r in await db.execute_fetchall(
+            "SELECT source_task_id FROM hierarchy_edits WHERE corpus_name = ? "
+            "AND edit_type = 'merge' AND source_task_id NOT IN (SELECT task_id FROM task_decisions)",
+            (corpus_name,))} - kept
+        if not missing:
+            return
+        try:
+            hierarchy = json.loads(discovery_json.read_text(encoding="utf-8"))["task_hierarchy"]
+            found = [(corpus_name, task["id"], label) for task in hierarchy["tasks"]
+                     if task["id"] in missing
+                     for label in (task["label"], task["metadata"].get("machine_label")) if label]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("Cannot read %s; an older merge may come undone", discovery_json)
+            return
+        if found:
+            await apply_schema(db, new_file=False)
+            await db.executemany(
+                "INSERT OR IGNORE INTO removed_task_labels (corpus_name, task_id, label) "
+                "VALUES (?, ?, ?)", found)
+            await db.commit()
 
 
 async def _gone_tasks(

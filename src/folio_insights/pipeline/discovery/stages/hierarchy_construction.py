@@ -21,7 +21,6 @@ from folio_insights.models.task import (
 from folio_insights.pipeline.discovery.prior_decisions import (
     PriorDecisions,
     label_key,
-    task_id_for,
 )
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage, DiscoveryJob
 
@@ -167,7 +166,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                 passed_on.append((seen_labels[key], candidate))
                 continue
 
-            task_id = prior.known.get(key) or task_id_for(corpus_name, key)
+            task_id = prior.id_for(corpus_name, key)
             seen_labels[key] = prior.merge_target(task_id)
             if (target := prior.merge_target(task_id)) != task_id:
                 passed_on.append((target, candidate))

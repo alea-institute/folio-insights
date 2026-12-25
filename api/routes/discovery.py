@@ -52,7 +52,10 @@ from sse_starlette.sse import EventSourceResponse
 
 from api.auth import WRITE_GUARD
 from api.services import decision_signatures as signing
-from folio_insights.persistence.review_db import present_signature_columns
+from folio_insights.persistence.review_db import (
+    keep_removed_labels,
+    present_signature_columns,
+)
 from folio_insights.proposals.signed_decisions import (
     CORPUS_WIDE_TARGET,
     KIND_CONTRADICTION_RESOLVE,
@@ -789,6 +792,7 @@ async def delete_task(
         )
 
         # Delete the task
+        await keep_removed_labels(db, corpus_id, task_id)
         await db.execute(
             "DELETE FROM task_decisions WHERE task_id = ? AND corpus_name = ?",
             (task_id, corpus_id),
@@ -950,6 +954,7 @@ async def hierarchy_edit(
             await _reparent(db, corpus_id, body.source_task_id, body.target_task_id, now)
             await _move_contradictions(db, corpus_id, body.source_task_id, body.target_task_id)
             # Delete the merged task
+            await keep_removed_labels(db, corpus_id, body.source_task_id)
             await db.execute(
                 "DELETE FROM task_decisions WHERE task_id = ? AND corpus_name = ?",
                 (body.source_task_id, corpus_id),
