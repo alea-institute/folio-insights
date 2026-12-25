@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 from datetime import datetime, timezone
@@ -11,6 +12,8 @@ from fastapi import APIRouter, HTTPException
 
 from api.auth import WRITE_GUARD
 from api.models.processing import CorpusCreateRequest, CorpusInfo, slugify
+from api.services.job_manager import DISCOVER_KIND, EXTRACT_KIND, get_runtime
+from folio_insights.jobs import JobStatus
 
 router = APIRouter(prefix="/api/v1", tags=["corpus"], dependencies=WRITE_GUARD)
 
@@ -135,13 +138,38 @@ async def get_corpus(corpus_id: str) -> CorpusInfo:
     return _read_corpus_info(corpus_id)
 
 
+def _release_jobs(corpus_id: str) -> None:
+    """Cancel the corpus's waiting jobs; 409 if one is running.
+
+    A running job writes its output when it ends, which would bring the deleted corpus back. A
+    waiting one would later run against a new corpus of the same name.
+    """
+    runtime = get_runtime()
+    jobs = [job for kind in (EXTRACT_KIND, DISCOVER_KIND)
+            if (job := runtime.queue.latest_for(kind, corpus_id)) is not None and job.is_active]
+    if not any(job.status is JobStatus.RUNNING for job in jobs):
+        # A worker may lease a job in between; it then comes back running, with a stop requested.
+        jobs = [runtime.queue.request_cancel(job.id) for job in jobs]
+        for job in jobs:
+            if job.is_terminal:
+                runtime.secret_store.discard(job.id)
+    running = next((job for job in jobs if job.status is JobStatus.RUNNING), None)
+    if running is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Corpus '{corpus_id}' is in use by job {running.id}; cancel it and delete "
+                   "the corpus once it stops",
+        )
+
+
 @router.delete("/corpora/{corpus_id}", status_code=204)
 async def delete_corpus(corpus_id: str) -> None:
-    """Delete a corpus and all its files."""
+    """Delete a corpus and all its files, and cancel its waiting jobs."""
     cdir = _corpus_dir(corpus_id)
     if not cdir.exists():
         raise HTTPException(status_code=404, detail=f"Corpus '{corpus_id}' not found")
 
+    await asyncio.to_thread(_release_jobs, corpus_id)
     shutil.rmtree(cdir)
 
 
