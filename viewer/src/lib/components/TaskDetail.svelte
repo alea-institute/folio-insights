@@ -10,11 +10,13 @@
 		flagFilter,
 		contradictions,
 		selectedContradictionId,
-		submitTaskReview,
+		loadTaskUnits,
 		taskAnnouncement,
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
-	import { bulkApproveTasks, type KnowledgeUnitResponse, type TaskUnitGroup } from '$lib/api/client';
+	import { clearNotice, reportFailure } from '$lib/stores/notice';
+	import { unitsApproved } from '$lib/stores/review';
+	import { bulkApprove, type KnowledgeUnitResponse, type TaskUnitGroup } from '$lib/api/client';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
 	import ContradictionView from './ContradictionView.svelte';
 	import FilterToolbar from './FilterToolbar.svelte';
@@ -114,12 +116,18 @@
 		const group = $taskUnits.find((g) => g.type === type);
 		if (!group) return;
 		const highIds = group.units
-			.filter((u) => u.confidence >= 0.8 && u.review_status !== 'approved')
+			.filter((u) => u.confidence >= 0.8 && u.review_status === 'unreviewed')
 			.map((u) => u.id);
 		if (highIds.length === 0) return;
-		// Use bulk approve with specific IDs
-		await bulkApproveTasks(corpus.id, highIds);
-		$taskAnnouncement = `Approved ${highIds.length} high-confidence units`;
+		const taskId = $taskDetail?.id;
+		const result = await bulkApprove(corpus.id, highIds);
+		if ('error' in result) {
+			reportFailure('Units not approved.', result.error);
+			return;
+		}
+		clearNotice();
+		$taskAnnouncement = unitsApproved(result.approved_count);
+		if (taskId && $taskDetail?.id === taskId) await loadTaskUnits(corpus.id, taskId);
 	}
 </script>
 
@@ -155,7 +163,9 @@
 				{:else}
 					<span class="type-badge type-categorical">CATEGORICAL</span>
 				{/if}
-				<ConfidenceBadge score={$taskDetail.confidence} />
+				{#if $taskDetail.confidence}
+					<ConfidenceBadge score={$taskDetail.confidence} />
+				{/if}
 			</div>
 		</div>
 
@@ -225,7 +235,7 @@
 										<div class="status-dot" style:background={statusDotColor(unit.review_status)}></div>
 										<div class="unit-content">
 											<p class="unit-text">
-												{#if unit.review_status === 'edited' && unit.edited_text}
+												{#if unit.edited_text}
 													{unit.edited_text}
 												{:else}
 													{unit.text}

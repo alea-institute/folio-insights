@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,8 @@ from httpx import ASGITransport, AsyncClient
 
 from api import main as api_main
 from api.main import app
-from api.services.job_manager import reset_runtime
+from api.services.job_manager import get_runtime, reset_runtime
+from folio_insights.jobs import JobStatus
 
 
 # ---------------------------------------------------------------------------
@@ -143,3 +145,151 @@ async def test_slugify_special_characters(client: AsyncClient):
     assert resp.status_code == 201
     data = resp.json()
     assert data["id"] == "my-test-corpus-v2"
+
+
+# ---------------------------------------------------------------------------
+# Processing status comes from the durable job queue
+# ---------------------------------------------------------------------------
+
+
+async def _status(client: AsyncClient) -> tuple[str, str | None]:
+    listed = (await client.get("/api/v1/corpora")).json()[0]
+    assert (await client.get("/api/v1/corpora/alpha")).json() == listed
+    return listed["processing_status"], listed["last_processed"]
+
+
+def _enqueue(status: JobStatus = JobStatus.QUEUED):
+    queue = get_runtime().queue
+    job, _created = queue.enqueue("extract", corpus_id="alpha", status=status, max_attempts=1)
+    return queue, job
+
+
+def _write_output(corpus_dir: Path, written_at: str) -> None:
+    (corpus_dir / "extraction.json").write_text('{"units": []}')
+    (corpus_dir / "corpus-alpha.json").write_text(json.dumps(
+        {"name": "alpha", "documents": [], "created_at": written_at, "updated_at": written_at}))
+
+
+async def test_status_follows_a_job_through_the_queue(client: AsyncClient):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    assert await _status(client) == ("not_processed", None)
+
+    queue, _job = _enqueue()
+    assert (await _status(client))[0] == "pending"
+    lease = queue.lease("worker")
+    assert (await _status(client))[0] == "processing"
+    queue.complete(lease, {"total_units": 1})
+    status, last_processed = await _status(client)
+    assert status == "completed" and last_processed is not None
+
+
+async def test_status_shows_a_failed_run_and_keeps_the_last_good_date(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    written = "2099-01-02T00:00:00+00:00"
+    _write_output(configure_tmp_output / "alpha", written)
+    assert await _status(client) == ("completed", written)
+
+    queue, _job = _enqueue()
+    queue.fail(queue.lease("worker"), "boom", retry=False)
+    assert await _status(client) == ("failed", written)
+
+
+@pytest.mark.parametrize("status", ["needs_credentials", "cancelled"])
+async def test_status_shows_a_paused_or_cancelled_job(client: AsyncClient, status: str):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    queue, job = _enqueue(JobStatus.NEEDS_CREDENTIALS)
+    if status == "cancelled":
+        queue.request_cancel(job.id)
+    assert (await _status(client))[0] == status
+
+
+async def test_a_recreated_corpus_does_not_inherit_the_old_ones_job(client: AsyncClient):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    queue, _job = _enqueue()
+    queue.complete(queue.lease("worker"), {"total_units": 1})
+    assert (await client.delete("/api/v1/corpora/alpha")).status_code == 204
+
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    assert await _status(client) == ("not_processed", None)
+
+
+@pytest.mark.parametrize(("legacy", "expected"),
+                         [("completed", "completed"), ("failed", "failed"),
+                          ("processing", "failed"), ("pending", "failed")])
+async def test_a_pre_queue_job_file_still_counts_until_a_job_runs(
+    client: AsyncClient, configure_tmp_output: Path, legacy: str, expected: str
+):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    jobs = configure_tmp_output / ".jobs"
+    jobs.mkdir()
+    (jobs / "alpha.json").write_text(json.dumps(
+        {"status": legacy, "updated_at": "2099-01-02T00:00:00+00:00"}))
+    assert (await _status(client))[0] == expected
+
+    _enqueue()
+    assert (await _status(client))[0] == "pending"
+
+
+async def test_files_in_folders_are_counted_and_listed(client: AsyncClient, configure_tmp_output: Path):
+    """A ZIP keeps its folders, and extraction reads the files in them."""
+    await client.post("/api/v1/corpora", json={"name": "Test Corpus"})
+    sources = configure_tmp_output / "test-corpus" / "sources"
+    for name in ("top.md", "exhibits/a.md", "__MACOSX/exhibits/._a.md", "exhibits/.DS_Store"):
+        (sources / name).parent.mkdir(parents=True, exist_ok=True)
+        (sources / name).write_text("x")
+    files = (await client.get("/api/v1/corpora/test-corpus/files")).json()
+    assert [f["filename"] for f in files] == ["exhibits/a.md", "top.md"]
+    assert (await client.get("/api/v1/corpora/test-corpus")).json()["file_count"] == 2
+
+
+async def test_files_say_what_the_last_run_did(client: AsyncClient, configure_tmp_output: Path):
+    await client.post("/api/v1/corpora", json={"name": "Test Corpus"})
+    corpus = configure_tmp_output / "test-corpus"
+    for name in ("read.md", "scan.pdf", "changed.md", "new.md"):
+        (corpus / "sources" / name).write_text("x")
+    documents = [{"file_path": f"test-corpus/sources/{n}"} for n in ("read.md", "changed.md", "gone.md")]
+    (corpus / "corpus-test-corpus.json").write_text(json.dumps({"documents": documents}))
+    extraction = corpus / "extraction.json"
+    extraction.write_text(json.dumps(
+        {"units": [], "summary": {"failed_sources": {"scan.pdf": "no text could be read"}}}))
+    ran_at = extraction.stat().st_mtime
+    os.utime(corpus / "sources" / "changed.md", (ran_at + 5, ran_at + 5))
+    api_main.load_extraction("test-corpus")
+
+    files = (await client.get("/api/v1/corpora/test-corpus/files")).json()
+
+    assert {f["filename"]: (f["status"], f["error"]) for f in files} == {
+        "read.md": ("complete", None), "scan.pdf": ("error", "no text could be read"),
+        "changed.md": ("pending", None), "new.md": ("pending", None),
+    }
+
+
+async def test_an_identical_file_uploaded_again_still_counts_as_processed(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The next run finds nothing changed and writes nothing, so it could never clear "pending"."""
+    from folio_insights.config import Settings
+    from folio_insights.pipeline.orchestrator import PipelineOrchestrator
+    from folio_insights.pipeline.stages.ingestion import IngestionStage
+
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    corpus = configure_tmp_output / "alpha"
+
+    async def upload(text: str) -> str:
+        sent = await client.post("/api/v1/corpus/alpha/upload", files={"files": ("a.xml", text.encode())})
+        assert sent.status_code == 200
+        later = (corpus / "extraction.json").stat().st_mtime + 5 if ran else None
+        if later:
+            os.utime(corpus / "sources" / "a.xml", (later, later))
+        (file,) = (await client.get("/api/v1/corpora/alpha/files")).json()
+        return file["status"]
+
+    ran = False
+    assert await upload("<r>One</r>") == "pending"
+    settings = Settings(_env_file=None, output_dir=configure_tmp_output, corpus_name="alpha")
+    await PipelineOrchestrator(settings, stages=[IngestionStage(settings)]).run(corpus / "sources", "alpha")
+    ran = True
+    assert await upload("<r>One</r>") == "complete"
+    assert await upload("<r>Two</r>") == "pending"

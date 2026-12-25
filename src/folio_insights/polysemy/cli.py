@@ -457,6 +457,12 @@ def audit_cmd(
             f"Audit wrote {result['disagreements']} disagreements "
             f"(of {result['total']}) to {report_path}"
         )
+        failed = result["total"] - result["agreements"] - result["disagreements"]
+        if failed:
+            raise click.ClickException(
+                f"{failed} of {result['total']} LLM calls failed, so the audit is incomplete; "
+                "see the warnings above, then run it again."
+            )
 
 
 # --------------------------- gate ---------------------------

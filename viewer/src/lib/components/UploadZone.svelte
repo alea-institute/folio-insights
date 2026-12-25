@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { SOURCE_EXTENSIONS } from '$lib/sources';
+
 	let { onfiles, disabled = false }: { onfiles: (files: FileList) => void; disabled?: boolean } =
 		$props();
 
@@ -39,7 +41,7 @@
 		bind:this={fileInput}
 		type="file"
 		multiple
-		accept=".md,.txt,.docx,.pdf,.html,.rtf,.eml,.msg,.xml,.csv,.xlsx,.tsv,.wpd,.zip"
+		accept={SOURCE_EXTENSIONS.join(',')}
 		style="display:none"
 		onchange={(e) => {
 			if (e.currentTarget.files?.length) onfiles(e.currentTarget.files);

@@ -1,23 +1,29 @@
 <script lang="ts">
 	import { selectedUnit } from '$lib/stores/review';
 	import { fetchSource, type SourceResponse } from '$lib/api/client';
+	import { newestLoad } from '$lib/latest';
 	import LoadingSkeleton from './LoadingSkeleton.svelte';
 
 	let sourceData = $state<SourceResponse | null>(null);
 	let loadingSource = $state(false);
+	const sourceLoad = newestLoad();
 
 	$effect(() => {
 		const unit = $selectedUnit;
 		if (unit) {
 			loadSource(unit.original_span.source_file, unit.original_span.start, unit.original_span.end);
 		} else {
+			sourceLoad();
 			sourceData = null;
+			loadingSource = false;
 		}
 	});
 
 	async function loadSource(file: string, start: number, end: number) {
+		const isNewest = sourceLoad();
 		loadingSource = true;
 		const result = await fetchSource(file, start, end);
+		if (!isNewest()) return;
 		if ('error' in result) {
 			sourceData = { found: false, file_path: file, section_breadcrumb: '', text: '', message: 'Source file not available' };
 		} else {
@@ -125,6 +131,8 @@
 
 	:global(.highlight) {
 		background: var(--highlight);
+		/* Browsers draw a <mark> in black, which vanishes on this background. */
+		color: inherit;
 		border-radius: 2px;
 		padding: 1px 2px;
 	}

@@ -1,14 +1,17 @@
 <script lang="ts">
+	import { returnFocus } from '$lib/returnFocus';
 	import type { TaskTreeNode } from '$lib/api/client';
 
 	let {
 		open,
 		treeNodes,
+		errorMessage = '',
 		oncreate,
 		ondismiss,
 	}: {
 		open: boolean;
 		treeNodes: TaskTreeNode[];
+		errorMessage?: string;
 		oncreate: (label: string, parentTaskId: string | null, taskType: string) => void;
 		ondismiss: () => void;
 	} = $props();
@@ -72,7 +75,8 @@
 			return;
 		}
 
-		if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName !== 'SELECT') {
+		// Enter in a field confirms. On a button it presses that button, whichever it is.
+		if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
 			e.preventDefault();
 			handleSubmit();
 			return;
@@ -104,8 +108,9 @@
 </script>
 
 {#if open}
-	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div class="overlay" onclick={ondismiss} onkeydown={handleKeydown}>
+	<!-- Escape in the dialog does what a click here does. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="overlay" onclick={ondismiss}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			class="dialog"
@@ -116,6 +121,7 @@
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={handleKeydown}
 			bind:this={dialogEl}
+			use:returnFocus
 		>
 			<h2 id="mtd-title" class="dialog-heading">New Task</h2>
 			<p id="mtd-desc" class="dialog-desc">
@@ -175,6 +181,10 @@
 					</button>
 				</div>
 			</div>
+
+			{#if errorMessage}
+				<p class="validation-msg" role="alert">{errorMessage}</p>
+			{/if}
 
 			<div class="dialog-actions">
 				<button class="btn btn-cancel" onclick={ondismiss}>
