@@ -606,8 +606,12 @@ async def bulk_approve_tasks(
     ``{"task_ids": [...]}`` or, for a threshold, ``{"confidence_min": x,
     "selection_sha256": d}``. ``d`` is ``signed_decisions.selection_digest`` of the IDs
     the threshold selects in ``task_tree.json``; the server computes the selection once,
-    at request time, binds the signature to its digest (a different selection answers
-    409) and approves exactly that selection."""
+    at request time and binds the signature to its digest (a different selection answers
+    409).
+
+    A threshold approves only the selected tasks nobody has decided on: the reviewer did not
+    name them, so it must not overturn a rejection or an edit. Named tasks are approved
+    whatever they were. ``task_ids`` in the answer lists what was approved."""
     if body.task_ids:
         target_ids = list(body.task_ids)
         selector: dict = {"task_ids": list(body.task_ids)}
@@ -639,15 +643,18 @@ async def bulk_approve_tasks(
     try:
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        approved: list[str] = []
         for tid in target_ids:
-            await db.execute(
+            cursor = await db.execute(
                 "UPDATE task_decisions SET status = 'approved', "
                 "reviewed_at = ?, updated_at = ?, " + signing.set_clause()
-                + " WHERE task_id = ? AND corpus_name = ?",
-                (now, now, *signing.write_args(cols), tid, corpus_id),
+                + " WHERE task_id = ? AND corpus_name = ? AND (? OR status = 'unreviewed')",
+                (now, now, *signing.write_args(cols), tid, corpus_id, bool(body.task_ids)),
             )
+            if cursor.rowcount:
+                approved.append(tid)
         await db.commit()
-        return {"approved_count": len(target_ids), "task_ids": target_ids,
+        return {"approved_count": len(approved), "task_ids": approved,
                 **signing.signer_view(verified, operator)}
 
     finally:

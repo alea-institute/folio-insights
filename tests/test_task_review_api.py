@@ -260,3 +260,23 @@ async def test_a_later_decision_keeps_the_reviewers_label(
 
     resp = await client.post(url, json={"status": "edited", "edited_label": "Best label"})
     assert resp.json()["label"] == "Best label"
+
+
+async def test_approving_tasks_by_confidence_leaves_decided_ones_alone(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    base = f"/api/v1/corpus/{corpus_id}/tasks"
+    await client.post(f"{base}/task-a/review", json={"status": "rejected", "note": "Too broad."})
+    resp = await client.post(f"{base}/bulk-approve", json={"confidence_min": 0.4})
+    assert (resp.json()["approved_count"], resp.json()["task_ids"]) == (1, ["task-b"])
+    assert (await client.get(f"{base}/task-a")).json()["review_status"] == "rejected"
+
+
+async def test_bulk_approve_counts_only_tasks_that_exist(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/tasks/bulk-approve",
+                             json={"task_ids": ["task-a", "unit-001"]})
+    assert (resp.json()["approved_count"], resp.json()["task_ids"]) == (1, ["task-a"])
