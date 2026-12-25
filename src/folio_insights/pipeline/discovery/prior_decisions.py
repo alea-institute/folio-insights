@@ -39,6 +39,8 @@ class PriorDecisions(BaseModel):
     deleted_labels: list[str] = Field(default_factory=list)
     #: Units that were linked to a task when it was deleted.
     deleted_unit_ids: list[str] = Field(default_factory=list)
+    #: Label key -> ID of a task that was deleted or merged away.
+    removed: dict[str, str] = Field(default_factory=dict)
     #: ID of a merged-away task -> ID of the task it went into.
     merged: dict[str, str] = Field(default_factory=dict)
     #: Task ID -> the parent it keeps: a reviewer moved it there, or rejected it there.
@@ -56,6 +58,11 @@ class PriorDecisions(BaseModel):
             "merged": self.merged,
             "moved": self.moved,
         }
+
+    def id_for(self, corpus_name: str, label: str) -> str:
+        """The ID a task with this label has, or had before a reviewer removed it."""
+        key = label_key(label)
+        return self.known.get(key) or self.removed.get(key) or task_id_for(corpus_name, key)
 
     def merge_target(self, task_id: str) -> str:
         """Follow merges to the task that now stands for ``task_id``."""
@@ -95,12 +102,17 @@ async def load_prior_decisions(db_path: Path | None, corpus_name: str) -> PriorD
             await db.execute_fetchall(
                 "SELECT DISTINCT unit_id FROM deleted_task_units WHERE corpus_name = ? "
                 "ORDER BY unit_id", (corpus_name,)))
+        removed = [] if "removed_task_labels" not in tables else list(await db.execute_fetchall(
+            "SELECT task_id, label FROM removed_task_labels WHERE corpus_name = ? ORDER BY rowid",
+            (corpus_name,)))
         links = [] if "task_unit_links" not in tables else list(await db.execute_fetchall(
             "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ? ORDER BY id",
             (corpus_name,)))
 
     prior.deleted_unit_ids = [row["unit_id"] for row in deleted_units]
     stored = {row["task_id"]: row for row in rows}
+    prior.removed = {label_key(row["label"]): row["task_id"] for row in removed
+                     if row["task_id"] not in stored}
     findable = [r for r in rows if r["status"] != "unreviewed" or not r["is_manual"]]
     for column in ("label", "edited_label"):
         for row in findable:

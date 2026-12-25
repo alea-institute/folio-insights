@@ -38,6 +38,7 @@ from folio_insights.models.task import (
     DiscoveredTask,
     DiscoveryJob,
 )
+from folio_insights.persistence.review_db import recover_removed_labels
 from folio_insights.pipeline.discovery.prior_decisions import (
     PriorDecisions,
     load_prior_decisions,
@@ -274,6 +275,9 @@ class TaskDiscoveryOrchestrator:
         units = [KnowledgeUnit(**u) for u in data.get("units", [])]
 
         # 2. DECISION PERSISTENCE: Load earlier decisions from SQLite
+        if self._db_path is not None:
+            await recover_removed_labels(
+                self._db_path, corpus_name, corpus_dir / "discovery.json")
         prior = await load_prior_decisions(self._db_path, corpus_name)
         approved_tasks = prior.locked
         pre_run_task_ids = {t.id for t in approved_tasks}
