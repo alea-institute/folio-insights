@@ -87,8 +87,28 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             })
         current_block.clear()
 
-    for line in lines:
+    code_until = -1  # the line that closes the current code block
+    for number, line in enumerate(lines):
         stripped = line.strip()
+
+        # Code block: a "#" in it is a comment, not a heading. An unclosed fence is plain text,
+        # so it cannot hide the headings after it.
+        if number < code_until:
+            current_block.append(line.rstrip())
+            continue
+        if number == code_until:
+            _flush_block()
+            continue
+        fence = re.match(r"^(`{3,}|~{3,})[^`]*$", stripped)
+        if fence:
+            closing = re.compile(rf"^{fence[1][0]}{{{len(fence[1])},}}$")
+            end = next((i for i in range(number + 1, len(lines))
+                        if closing.match(lines[i].strip())), None)
+            if end is not None:
+                _flush_block()
+                in_list = False
+                code_until = end
+                continue
 
         # Heading detection
         heading_match = re.match(r"^(#{1,6})\s+(.+)$", stripped)
@@ -129,10 +149,10 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             in_list = False
             continue
 
-        # Regular text
+        # Regular text: straight after a list item, it is that item's next line.
         if in_list:
-            _flush_block()
-            in_list = False
+            elements[-1]["text"] += "\n" + stripped
+            continue
         current_block.append(stripped)
 
     _flush_block()
