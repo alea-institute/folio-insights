@@ -36,6 +36,7 @@ from folio_insights.pipeline.carry_forward import (
     REPROCESS,
     UNCHANGED,
     merge_carried_units,
+    merge_llm_usage,
     merge_run_evidence,
     record_absorbed_sources,
 )
@@ -67,6 +68,8 @@ async def notify_stage(progress: StageProgress | None, *args: Any) -> None:
 #: ``job.metadata`` key in a checkpoint: which source files its run read. Checkpoints written
 #: before this key existed resume as they did then.
 SOURCES = "sources_sha256"
+#: ``job.metadata`` key in a checkpoint: the LLM usage of the run so far, for the run report.
+SPENT = "llm_spent"
 
 
 def _sources_digest(source_dir: Path, output_root: Path) -> str:
@@ -303,6 +306,7 @@ class PipelineOrchestrator:
 
         # Execute each stage in order
         total = len(self._stages)
+        spent: dict[str, Any] = {}  # by an attempt that stopped, in a process now gone
         for index, stage in enumerate(self._stages):
             stage_name = stage.name
 
@@ -324,6 +328,7 @@ class PipelineOrchestrator:
                     job = restored
                     # Template identities of stages run before the resume stay in the record.
                     current_context().merge_templates(job.metadata.get("llm_templates"))
+                    spent = job.metadata.get(SPENT, {})
                     logger.info(
                         "Resumed from checkpoint: %s (%d units)",
                         stage_name,
@@ -376,6 +381,7 @@ class PipelineOrchestrator:
                 **(job.metadata.get("llm_templates") or {}),
                 **current_context().templates_used,
             }
+            job.metadata[SPENT] = merge_llm_usage(current_context().usage_summary(), spent)
             PipelineCheckpoint.save(stage_name, job, corpus_dir, checkpoint_dir)
             await notify_stage(progress, "done", stage_name, index, total, job)
 
@@ -385,7 +391,8 @@ class PipelineOrchestrator:
         # LLM accounting for the run report: per-task calls/tokens and the template hashes the
         # run actually used (no prompts, no unit text, no credentials).
         current_context().merge_templates(job.metadata.get("llm_templates"))
-        llm_summary = current_context().usage_summary()
+        job.metadata.pop(SPENT, None)
+        llm_summary = merge_llm_usage(current_context().usage_summary(), spent)
         if llm_summary["calls"] or llm_summary["templates"]:
             job.metadata["llm"] = llm_summary
         if canary is not None:
