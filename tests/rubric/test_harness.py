@@ -300,3 +300,50 @@ def test_integral_float_grades_are_accepted() -> None:
     assert dict(judged.scores["RUB-EXTRACT-06"].per_unit) == {"a": 3.0, "b": 0.0}
     # Aggregate scores stay means on the 0-3 scale.
     assert parse_judged(_judged(**{"RUB-EXTRACT-07": 2.4})).scores["RUB-EXTRACT-07"].score == 2.4
+
+
+# Three units of chapter "long.txt" and one of "short.txt": the rubric's book score is the mean
+# of chapter scores, so each chapter counts half however many units it has.
+def _two_chapters(tmp_path: Path, *, bad_tag: bool = False, bad_anchor: bool = False):  # noqa: ANN202
+    long = [unit(uid, EXACT, source_file="long.txt") for uid in ("a", "b", "c")]
+    short = unit("d", "Nothing in the source says this at all, in any words." if bad_anchor else EXACT,
+                 source_file="short.txt", span=(0, 0) if bad_anchor else None,
+                 tags=[tag(CROSS, "Cross-Examination of Witness", "Wrong")] if bad_tag else None)
+    run, src = write_run(tmp_path, [*long, short], {"long.txt": SOURCE, "short.txt": SOURCE})
+    return UnitRun.load(run, src)
+
+
+GRADES = {"per_unit": {"a": 3, "b": 3, "c": 3, "d": 1}}
+
+
+def test_judged_grades_average_by_chapter(tmp_path: Path, oracle) -> None:  # noqa: ANN001
+    report = score(_two_chapters(tmp_path), oracle, _judged(**{"RUB-EXTRACT-07": GRADES}))
+    assert report.criterion("RUB-EXTRACT-07").score == 2.0  # (3 + 1) / 2, not 10 / 4
+
+
+def test_computed_scores_average_by_chapter(tmp_path: Path, oracle) -> None:  # noqa: ANN001
+    tags = score(_two_chapters(tmp_path / "t", bad_tag=True), oracle)
+    assert tags.criterion("RUB-EXTRACT-03").score == 1.5
+    anchors = score(_two_chapters(tmp_path / "a", bad_anchor=True), oracle)
+    assert anchors.criterion("RUB-EXTRACT-05").score == 1.5
+
+
+def test_combined_and_capped_scores_average_by_chapter(tmp_path: Path, oracle) -> None:  # noqa: ANN001
+    art = _two_chapters(tmp_path, bad_tag=True)
+    threes = {"per_unit": dict.fromkeys("abcd", 3)}
+    report = score(art, oracle, _judged(**{"RUB-EXTRACT-01": threes, "RUB-EXTRACT-02": 3,
+                                           "RUB-EXTRACT-05": GRADES}))
+    assert report.criterion("RUB-EXTRACT-05").score == 2.0
+    # The short chapter's only unit is capped at 1, per unit and for an aggregate score alike.
+    assert report.criterion("RUB-EXTRACT-01").score == 2.0
+    assert report.criterion("RUB-EXTRACT-02").score == 2.0
+
+
+@pytest.mark.parametrize("cid", ["RUB-EXTRACT-07", "RUB-EXTRACT-08"])
+def test_a_score_that_contradicts_its_grades_is_rejected(tmp_path: Path, oracle, cid) -> None:  # noqa: ANN001
+    ones = ({"per_unit": dict.fromkeys("abcd", 1)} if cid == "RUB-EXTRACT-07"
+            else {"per_chapter": {"long.txt": 1, "short.txt": 1}})
+    art = _two_chapters(tmp_path)
+    with pytest.raises(JudgedScoresError, match="contradicts its grades"):
+        score(art, oracle, _judged(**{cid: {**ones, "score": 3}}))
+    assert score(art, oracle, _judged(**{cid: {**ones, "score": 1.04}})).criterion(cid).score == 1.0

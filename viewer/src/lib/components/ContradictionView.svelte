@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolveContradiction, type ContradictionResponse } from '$lib/api/client';
-	import { selectedCorpus } from '$lib/stores/corpus';
+	import { isSelected, selectedCorpus } from '$lib/stores/corpus';
 	import { reportFailure } from '$lib/stores/notice';
 	import { selectedContradictionId, loadContradictions, taskAnnouncement } from '$lib/stores/tasks';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
@@ -45,7 +45,7 @@
 			$selectedContradictionId = null;
 			showMergeEditor = false;
 			mergeText = '';
-			await loadContradictions(corpus.id);
+			if (isSelected(corpus.id)) await loadContradictions(corpus.id);
 		} else {
 			reportFailure('Contradiction not resolved.', result.error);
 		}

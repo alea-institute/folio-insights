@@ -17,7 +17,7 @@ import {
 	type DiscoveryStatsResponse,
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
-import { onCorpusChange } from './corpus';
+import { isSelected, onCorpusChange } from './corpus';
 import { clearNotice, reportFailure } from './notice';
 
 // ---------------------------------------------------------------------------
@@ -200,9 +200,10 @@ export async function submitTaskReview(
 		return;
 	}
 	clearNotice();
-	// The reviewer may have moved on while the decision was saved.
-	if (get(selectedTaskId) === taskId) taskDetail.set(result);
 	taskAnnouncement.set(`Task ${status}`);
+	// The reviewer may have moved on while the decision was saved.
+	if (!isSelected(corpusId)) return;
+	if (get(selectedTaskId) === taskId) taskDetail.set(result);
 	// Reload tree and totals to reflect review status change
 	const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
 	await Promise.all([loadTaskTree(corpusId, mode), loadDiscoveryStats(corpusId)]);
