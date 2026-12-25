@@ -39,7 +39,7 @@ class PriorDecisions(BaseModel):
     deleted_labels: list[str] = Field(default_factory=list)
     #: ID of a merged-away task -> ID of the task it went into.
     merged: dict[str, str] = Field(default_factory=dict)
-    #: Task ID -> the parent a reviewer moved it to.
+    #: Task ID -> the parent it keeps: a reviewer moved it there, or rejected it there.
     moved: dict[str, str] = Field(default_factory=dict)
     #: Locked task ID -> units linked to it.
     links: dict[str, list[str]] = Field(default_factory=dict)
@@ -102,6 +102,8 @@ async def load_prior_decisions(db_path: Path | None, corpus_name: str) -> PriorD
     for row in rows:
         if row["status"] == "rejected":
             prior.rejected.append(row["task_id"])
+            if row["parent_task_id"] in stored:
+                prior.moved[row["task_id"]] = row["parent_task_id"]
         elif row["status"] in ("approved", "edited"):
             prior.locked.append(DiscoveredTask(
                 id=row["task_id"],
