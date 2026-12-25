@@ -6,6 +6,7 @@ stages between them (one unit per ingested source, with a random ID as in produc
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -544,6 +545,19 @@ async def test_sources_that_give_no_text_are_named(corpus: Corpus) -> None:
     await corpus.process()
     assert set(corpus.ids()) == {"alpha", "beta"}
     assert "failed_sources" not in corpus.output()["summary"]
+
+
+async def test_a_source_name_that_is_not_utf8_does_not_lose_the_run(corpus: Corpus) -> None:
+    corpus.write("a", "alpha")
+    try:
+        (corpus.src / os.fsdecode(b"caf\xe9.xml")).write_text("<r>beta</r>", encoding="utf-8")
+    except OSError:
+        pytest.skip("this file system takes UTF-8 names only")
+
+    await corpus.process()
+
+    assert set(corpus.ids()) == {"alpha"}
+    assert list(corpus.output()["summary"]["failed_sources"]) == [r"caf\udce9.xml"]
 
 
 def test_the_extract_command_lists_sources_it_could_not_read(

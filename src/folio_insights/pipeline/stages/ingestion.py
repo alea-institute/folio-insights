@@ -251,7 +251,10 @@ def source_files(source_dir: Path, output_root: Path) -> list[Path]:
 
 
 def _name(file_path: Path, source_dir: Path) -> str:
-    return file_path.relative_to(source_dir).as_posix()
+    """The source's name inside its folder. A name that is not UTF-8 is escaped: the output
+    is, and one such name must not lose the whole run."""
+    name = file_path.relative_to(source_dir).as_posix()
+    return name.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 class IngestionStage(InsightsPipelineStage):
