@@ -62,7 +62,7 @@ export async function loadUnits(
 export async function submitReview(
 	unitId: string,
 	status: string,
-	corpus: string = 'default',
+	corpus: string,
 	editedText?: string,
 	note?: string
 ): Promise<void> {
@@ -95,7 +95,7 @@ export async function submitReview(
 /**
  * Refresh review statistics from the API.
  */
-export async function refreshStats(corpus: string = 'default'): Promise<void> {
+export async function refreshStats(corpus: string): Promise<void> {
 	const result = await fetchStats(corpus);
 	if (!('error' in result)) {
 		reviewStats.set(result);

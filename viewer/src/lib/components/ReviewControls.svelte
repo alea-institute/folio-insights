@@ -5,7 +5,7 @@
 	import { selectedConcept, confidenceFilter } from '$lib/stores/tree';
 	import { editorOpen } from '$lib/stores/review';
 
-	let { unitId, corpus = 'default' }: { unitId: string; corpus?: string } = $props();
+	let { unitId, corpus }: { unitId: string; corpus: string } = $props();
 
 	async function approve() {
 		await submitReview(unitId, 'approved', corpus);

@@ -149,7 +149,7 @@ export async function fetchUnits(
 export async function reviewUnit(
 	unitId: string,
 	status: string,
-	corpus: string = 'default',
+	corpus: string,
 	editedText?: string,
 	note?: string
 ): Promise<KnowledgeUnitResponse | { error: string }> {
@@ -164,7 +164,7 @@ export async function reviewUnit(
 }
 
 export async function bulkApprove(
-	corpus: string = 'default',
+	corpus: string,
 	unitIds?: string[],
 	confidenceMin?: number
 ): Promise<{ approved_count: number; unit_ids: string[] } | { error: string }> {
