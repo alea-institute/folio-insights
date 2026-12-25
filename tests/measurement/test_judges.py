@@ -201,9 +201,9 @@ def fake_cli(tmp_path, monkeypatch, cli_clock):
         (root / "control.json").write_text(json.dumps(values))
         return root
 
-    # Codex refuses helper binaries beneath /tmp. Keep the fake operator's cache
-    # in the allowed fixture tree, isolated and automatically cleaned per test.
-    with tempfile.TemporaryDirectory(prefix=".judge-cache-", dir=FIXTURES) as cache:
+    # Codex refuses helper binaries beneath /tmp. Keep the fake operator's cache in
+    # /var/tmp, since the checkout itself may be beneath /tmp; it is removed per test.
+    with tempfile.TemporaryDirectory(prefix="judge-cache-", dir="/var/tmp") as cache:
         monkeypatch.setenv("XDG_CACHE_HOME", cache)
         try:
             yield configure
@@ -1103,6 +1103,13 @@ def test_global_instructions_and_memory_are_isolated(fake_cli, adapter, provider
     )
     assert changed.judge_identity_sha256 != result.judge_identity_sha256
     assert json.loads(call["stdin"])["isolation"] == list(result.isolation)
+
+
+def test_fake_cache_does_not_depend_on_where_the_checkout_is(fake_cli):
+    fake_cli(packet(1))
+    cache = Path(os.environ["XDG_CACHE_HOME"]).resolve()
+    assert not cache.is_relative_to("/tmp")
+    assert not cache.is_relative_to(Path(__file__).resolve().parents[2])
 
 
 @pytest.mark.parametrize("location", ["xdg", "default"])
