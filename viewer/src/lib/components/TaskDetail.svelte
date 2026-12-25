@@ -18,6 +18,7 @@
 	import { unitsApproved } from '$lib/stores/review';
 	import { bulkApprove, type KnowledgeUnitResponse, type TaskUnitGroup } from '$lib/api/client';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
+	import EarlierDecision from './EarlierDecision.svelte';
 	import ContradictionView from './ContradictionView.svelte';
 	import FilterToolbar from './FilterToolbar.svelte';
 
@@ -258,6 +259,9 @@
 													{unit.text}
 												{/if}
 											</p>
+											{#if unit.earlier_decision}
+												<EarlierDecision earlier={unit.earlier_decision} />
+											{/if}
 											<div class="unit-meta">
 												<span class="unit-type-tag">{unit.unit_type}</span>
 												<ConfidenceBadge score={unit.confidence} />

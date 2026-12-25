@@ -115,7 +115,17 @@ export interface FolioTag {
 	branch: string;
 }
 
+export interface EarlierDecision {
+	text: string;
+	status: string;
+	edited_text: string | null;
+	note: string;
+	reviewed_at: string | null;
+}
+
 export interface KnowledgeUnitResponse {
+	/** The decision made before the source changed this unit's text. It does not apply by itself. */
+	earlier_decision?: EarlierDecision | null;
 	id: string;
 	text: string;
 	original_span: { start: number; end: number; source_file: string };

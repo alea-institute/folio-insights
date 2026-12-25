@@ -3,6 +3,7 @@
 	import { units, selectedUnit, navigateUnit, loading } from '$lib/stores/review';
 	import { draftKey, drafts, editorOpen } from '$lib/stores/review';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
+	import EarlierDecision from './EarlierDecision.svelte';
 	import ReviewControls from './ReviewControls.svelte';
 	import InlineEditor from './InlineEditor.svelte';
 	import LoadingSkeleton from './LoadingSkeleton.svelte';
@@ -108,6 +109,9 @@
 								{unit.text}
 							{/if}
 						</p>
+						{#if unit.earlier_decision}
+							<EarlierDecision earlier={unit.earlier_decision} />
+						{/if}
 
 						<!-- Metadata row -->
 						<div class="unit-meta">
