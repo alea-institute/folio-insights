@@ -85,3 +85,15 @@ test('Approve All leaves the units a filter hides alone', async ({ page }) => {
 	await expect(page.getByRole('status')).toHaveText('1 unit approved');
 	expect(calls.find((c) => c.method === 'POST')!.body.unit_ids).toEqual(['stray']);
 });
+
+test('a collapsed group offers no Approve All', async ({ page }) => {
+	await mockApi(page);
+	await page.goto('/tasks');
+	const button = page.getByRole('button', { name: 'Approve All', exact: true });
+	await expect(button).toHaveCount(2);
+	const heading = page.getByRole('heading', { name: 'Principles' });
+	await heading.click();
+	await expect(button).toHaveCount(1);
+	await heading.click();
+	await expect(button).toHaveCount(2);
+});

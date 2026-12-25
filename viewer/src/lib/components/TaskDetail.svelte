@@ -216,13 +216,15 @@
 						</span>
 						<span class="group-label">{groupLabels[group.type] ?? group.type}</span>
 						<span class="group-count">({filtered.length})</span>
-						<button
-							class="approve-all-btn"
-							onclick={(e) => { e.stopPropagation(); approveGroupHigh(group.type); }}
-							title="Approve all high-confidence units in this group"
-						>
-							Approve All
-						</button>
+						{#if isExpanded} <!-- never approve units the reviewer cannot see -->
+							<button
+								class="approve-all-btn"
+								onclick={(e) => { e.stopPropagation(); approveGroupHigh(group.type); }}
+								title="Approve all high-confidence units in this group"
+							>
+								Approve All
+							</button>
+						{/if}
 					</div>
 
 					{#if isExpanded}
