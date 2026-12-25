@@ -10,6 +10,7 @@ import pytest
 
 from folio_insights.jobs import (
     ActiveJobExists,
+    JobQueue,
     JobStatus,
     QueueError,
     SQLiteJobQueue,
@@ -334,6 +335,11 @@ def test_legacy_import_skips_invalid_snapshots_and_continues(tmp_path, queue) ->
         ("05-total.json", {"total_units": []}, "total_units must be an integer"),
         ("06-fraction.json", {"total_units": 1.5}, "total_units must be an integer"),
         ("07-overflow.json", {"progress_pct": 2**63}, "progress_pct exceeds SQLite integer range"),
+        ("08-error.json", {"error": {"code": 1}}, "error must be a string"),
+        ("09-stage.json", {"current_stage": ["x"]}, "current_stage must be a string"),
+        # Valid JSON, but an unpaired surrogate has no UTF-8 encoding to store.
+        ("10-text.json", {"error": "bad \ud800"}, "UnicodeEncodeError"),
+        ("11-event.json", {"activity_log": [{"message": "\ud800"}]}, "UnicodeEncodeError"),
     ]
     for name, fields, _ in malformed:
         (jobs_dir / name).write_text(json.dumps({"id": name, "corpus_id": name, **fields}))
@@ -358,3 +364,67 @@ def test_legacy_import_skips_invalid_snapshots_and_continues(tmp_path, queue) ->
     assert len(queue.list_jobs()) == 2
     assert [event.message for event in queue.events("first")] == ["Started"]
     assert queue.lease("worker") is None
+
+
+# ---- a cancellation requested while a job runs survives every way the run can stop ----
+
+
+def _cancel_pending(queue, **kwargs):
+    job, _ = queue.enqueue("extract", corpus_id="c1", exclusive=True, **kwargs)
+    lease = queue.lease(kwargs.get("credential_holder") or "w1")
+    assert queue.request_cancel(job.id).status is JobStatus.RUNNING
+    return job, lease
+
+
+@pytest.mark.parametrize(
+    ("max_attempts", "retry"), [(3, True), (1, True), (3, False)],
+    ids=["retries-left", "last-attempt", "permanent"],
+)
+def test_failed_attempt_honours_a_pending_cancel(queue, clock, max_attempts, retry) -> None:
+    job, lease = _cancel_pending(queue, max_attempts=max_attempts)
+
+    settled = queue.fail(lease, "boom", retry=retry)
+
+    assert settled.status is JobStatus.CANCELLED
+    assert settled.finished_at == clock.t and settled.lease_owner is None
+    assert "boom" in settled.error  # the failure stays visible
+    clock.advance(3600)
+    assert queue.lease("w2") is None  # never handed to another attempt
+    queue.enqueue("extract", corpus_id="c1", exclusive=True)  # the corpus is free again
+
+
+@pytest.mark.parametrize("status", [JobStatus.NEEDS_CREDENTIALS, JobStatus.BUDGET_EXHAUSTED])
+def test_pause_honours_a_pending_cancel(queue, clock, status) -> None:
+    job, lease = _cancel_pending(queue, requires_credentials=True, credential_holder="w1")
+
+    assert queue.pause(lease, status, "stopped by the provider") is True
+
+    settled = queue.get(job.id)
+    assert settled.status is JobStatus.CANCELLED
+    assert settled.finished_at == clock.t and settled.credential_holder is None
+    assert "stopped by the provider" in settled.error
+    with pytest.raises(QueueError):
+        queue.resupply_credentials(job.id, holder="w1")
+    queue.enqueue("extract", corpus_id="c1", exclusive=True)
+
+
+def test_work_that_finished_before_the_cancel_landed_still_succeeds(queue) -> None:
+    job, lease = _cancel_pending(queue)
+    assert queue.complete(lease, {"total_units": 1}) is True
+    assert queue.get(job.id).status is JobStatus.SUCCEEDED
+
+
+def test_a_lost_lease_cannot_settle_a_pending_cancel(queue, clock) -> None:
+    job, lease = _cancel_pending(queue)
+    clock.advance(31)
+    assert queue.reclaim_expired() == [job.id]
+    events = queue.events(job.id)
+    assert queue.fail(lease, "late") is None
+    assert queue.pause(lease, JobStatus.BUDGET_EXHAUSTED, "late") is False
+    assert queue.events(job.id) == events
+
+
+def test_protocol_holds_only_the_public_contract() -> None:
+    # A Redis queue must be able to satisfy JobQueue without SQLite's private helpers.
+    assert [name for name in vars(JobQueue) if name.startswith("_") and not name.startswith("__")
+            and name not in {"_abc_impl", "_is_protocol", "_is_runtime_protocol"}] == []

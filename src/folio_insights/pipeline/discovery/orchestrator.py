@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from folio_insights.atomic_write import replacing
 from folio_insights.config import Settings
 from folio_insights.llm.context import current_context
 from folio_insights.pipeline.orchestrator import StageProgress, notify_stage
@@ -126,10 +127,12 @@ class DiscoveryCheckpoint:
         return checkpoint_path.exists()
 
     @staticmethod
-    def invalidate(stage_name: str, output_dir: Path) -> None:
+    def invalidate(
+        stage_name: str, output_dir: Path, checkpoint_dir: Path | None = None
+    ) -> None:
         """Delete a discovery checkpoint file if it exists."""
         checkpoint_path = (
-            Path(output_dir) / "discovery_checkpoints" / f"{stage_name}.json"
+            _discovery_checkpoint_dir(output_dir, checkpoint_dir) / f"{stage_name}.json"
         )
         if checkpoint_path.exists():
             checkpoint_path.unlink()
@@ -340,6 +343,10 @@ class TaskDiscoveryOrchestrator:
 
             await notify_stage(progress, "start", stage_name, index, total, job)
 
+            # A later checkpoint belongs to an older run; a resume must not reach it.
+            for stale in self._stages[index:]:
+                DiscoveryCheckpoint.invalidate(stale.name, corpus_dir, checkpoint_dir)
+
             # Execute stage
             stage_start = time.monotonic()
             try:
@@ -367,6 +374,10 @@ class TaskDiscoveryOrchestrator:
         # 6. Write output files
         pipeline_duration = time.monotonic() - pipeline_start
         self._write_output(job, corpus_dir, diff)
+        if checkpoint_dir is None:
+            # Left behind, a finished run's checkpoints would replay it over a newer extraction.
+            for stage in self._stages:
+                DiscoveryCheckpoint.invalidate(stage.name, corpus_dir)
 
         # 6b. Persist to review.db so `export` and the reviewer UI can read the results (B4).
         #     A failure is reported loudly (log and stderr): without the database, `export`
@@ -528,20 +539,20 @@ class TaskDiscoveryOrchestrator:
         # 1. discovery.json -- full dump
         discovery_path = corpus_dir / "discovery.json"
         discovery_data = job.model_dump()
-        with open(discovery_path, "w", encoding="utf-8") as f:
+        with replacing(discovery_path) as f:
             json.dump(discovery_data, f, indent=2, default=str)
         logger.info("Wrote discovery output: %s", discovery_path)
 
         # 2. task_tree.json -- simplified tree for viewer
         task_tree_path = corpus_dir / "task_tree.json"
         tree_nodes = self._build_tree_json(job)
-        with open(task_tree_path, "w", encoding="utf-8") as f:
+        with replacing(task_tree_path) as f:
             json.dump(tree_nodes, f, indent=2)
         logger.info("Wrote task tree: %s", task_tree_path)
 
         # 3. discovery_diff.json -- diff for DiffView
         diff_path = corpus_dir / "discovery_diff.json"
-        with open(diff_path, "w", encoding="utf-8") as f:
+        with replacing(diff_path) as f:
             json.dump(diff, f, indent=2)
         logger.info("Wrote discovery diff: %s", diff_path)
 

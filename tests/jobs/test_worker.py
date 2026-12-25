@@ -244,3 +244,36 @@ async def test_spend_cap_pauses_the_job_resumably_and_counts_prior_spend(env, mo
     assert Decimal(rows[0]["cost_usd"]) == expected
     cost = done.result["llm_usage"]["cost"]
     assert Decimal(cost["spent_usd"]) == expected and cost["cap_usd"] == "1.0"
+
+
+@pytest.mark.parametrize("ending", ["return", "boundary", "auth", "budget"])
+async def test_a_run_that_lost_its_lease_never_drops_the_resupplied_key(tmp_path, ending) -> None:
+    """The lease expired, the user re-supplied a key to this same process, the old run ends."""
+    from folio_insights.llm import BudgetExhaustedError, MissingCredentialsError
+
+    now = [1000.0]
+    queue = SQLiteJobQueue(tmp_path / "q.sqlite3", clock=lambda: now[0])
+    store = SecretStore()
+    old, new = Credentials.single("google", "old-key"), Credentials.single("google", "new-key")
+
+    async def handler(ctx):
+        now[0] += 10_000  # suspended past the lease: another worker's sweep reclaims it
+        assert queue.reclaim_expired() == [ctx.job.id]
+        store.swap(ctx.job.id, new)
+        queue.resupply_credentials(ctx.job.id, holder="api")
+        if ending == "boundary":
+            ctx.report(stage="next")
+        if ending == "auth":
+            raise MissingCredentialsError("old key rejected")
+        if ending == "budget":
+            raise BudgetExhaustedError("cap")
+        return {}
+
+    worker = JobWorker(queue, {"extract": handler}, owner="api", secret_store=store,
+                       lease_seconds=60, paused_ttl_seconds=0)
+    job, _ = queue.enqueue("extract", requires_credentials=True, credential_holder="api")
+    store.put(job.id, old)
+    await worker.run_once()
+
+    assert queue.get(job.id).status is JobStatus.QUEUED
+    assert store.get(job.id) is new
