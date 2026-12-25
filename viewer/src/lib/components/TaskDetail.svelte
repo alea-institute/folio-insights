@@ -21,11 +21,11 @@
 	import ContradictionView from './ContradictionView.svelte';
 	import FilterToolbar from './FilterToolbar.svelte';
 
-	let expandedGroups = $state<Set<string>>(new Set(['best_practice', 'principle', 'pitfall', 'procedural_rule', 'citation']));
+	let expandedGroups = $state<Set<string>>(new Set(['advice', 'principle', 'pitfall', 'procedural_rule', 'citation']));
 
-	const groupOrder = ['best_practice', 'principle', 'pitfall', 'procedural_rule', 'citation'];
+	const groupOrder = ['advice', 'principle', 'pitfall', 'procedural_rule', 'citation'];
 	const groupLabels: Record<string, string> = {
-		best_practice: 'Best Practices',
+		advice: 'Best Practices',
 		principle: 'Principles',
 		pitfall: 'Pitfalls',
 		procedural_rule: 'Procedural Rules',
@@ -85,7 +85,22 @@
 			filtered = filtered.filter((u) => u.review_status === reviewStatus);
 		}
 
+		// Flags: a unit with any of them
+		const flags = $flagFilter;
+		if (flags.length > 0) {
+			filtered = filtered.filter((u) =>
+				(flags.includes('orphans') && u.is_orphan)
+				|| (flags.includes('jurisdiction') && u.is_jurisdiction_sensitive)
+				|| (flags.includes('contradictions') && isDisputed(u.id)));
+		}
+
 		return filtered;
+	}
+
+	/** Whether an open contradiction of this task names the unit. */
+	function isDisputed(unitId: string): boolean {
+		return $contradictions.some((c) => c.resolution === null && c.task_id === $taskDetail?.id
+			&& (c.unit_id_a === unitId || c.unit_id_b === unitId));
 	}
 
 	// Filter groups based on type filter
@@ -115,7 +130,7 @@
 		if (!corpus) return;
 		const group = $taskUnits.find((g) => g.type === type);
 		if (!group) return;
-		const highIds = group.units
+		const highIds = filterUnits(group.units)
 			.filter((u) => u.confidence >= 0.8 && u.review_status === 'unreviewed')
 			.map((u) => u.id);
 		if (highIds.length === 0) return;
@@ -201,13 +216,15 @@
 						</span>
 						<span class="group-label">{groupLabels[group.type] ?? group.type}</span>
 						<span class="group-count">({filtered.length})</span>
-						<button
-							class="approve-all-btn"
-							onclick={(e) => { e.stopPropagation(); approveGroupHigh(group.type); }}
-							title="Approve all high-confidence units in this group"
-						>
-							Approve All
-						</button>
+						{#if isExpanded} <!-- never approve units the reviewer cannot see -->
+							<button
+								class="approve-all-btn"
+								onclick={(e) => { e.stopPropagation(); approveGroupHigh(group.type); }}
+								title="Approve all high-confidence units in this group"
+							>
+								Approve All
+							</button>
+						{/if}
 					</div>
 
 					{#if isExpanded}
@@ -261,6 +278,8 @@
 				<div class="empty-state">
 					<span class="empty-body">No knowledge units assigned to this task.</span>
 				</div>
+			{:else if displayGroups.length === 0}
+				<div class="no-units">No units match the current filters.</div>
 			{/if}
 		</div>
 	{/if}

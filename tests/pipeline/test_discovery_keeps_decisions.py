@@ -498,6 +498,21 @@ async def test_a_task_that_holds_stray_units_says_so(corpus: Corpus, status: str
     assert await shown(corpus) == {"Leading": False, "Motions": False}
 
 
+async def test_a_tasks_units_say_which_are_strays_or_name_a_jurisdiction(corpus: Corpus) -> None:
+    from api.routes.discovery import get_task_units
+
+    corpus.extract(**{"Leading": "u1 u2", "": "u9"})
+    path = corpus.dir / "extraction.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["units"][0]["text"] = "Leading questions vary; most jurisdictions allow them on cross."
+    path.write_text(json.dumps(data), encoding="utf-8")
+    await corpus.discover()
+    await shown(corpus)
+    units = await get_task_units(corpus.name, corpus.ids()["Leading"])
+    assert {u["id"]: (u["is_orphan"], u["is_jurisdiction_sensitive"]) for u in units} == {
+        "u1": (False, True), "u2": (False, False), "u9": (True, False)}
+
+
 async def test_stray_units_follow_a_merge(corpus: Corpus) -> None:
     corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
     await corpus.discover()

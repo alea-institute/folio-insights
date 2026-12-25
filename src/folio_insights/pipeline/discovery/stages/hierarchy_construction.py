@@ -37,6 +37,11 @@ _JURISDICTION_PATTERNS = re.compile(
 )
 
 
+def mentions_jurisdiction(text: str) -> bool:
+    """Whether a unit's text says that its rule depends on the jurisdiction."""
+    return _JURISDICTION_PATTERNS.search(text) is not None
+
+
 def _add_units(task: DiscoveredTask, unit_ids: list[str]) -> None:
     task.metadata["knowledge_unit_ids"] = list(
         dict.fromkeys([*task.metadata.get("knowledge_unit_ids", []), *unit_ids]))
@@ -534,7 +539,7 @@ class HierarchyConstructionStage(DiscoveryStage):
             linked_ids = task_unit_links.get(task.id, [])
             for uid in linked_ids:
                 unit = unit_map.get(uid)
-                if unit is not None and _JURISDICTION_PATTERNS.search(unit.text):
+                if unit is not None and mentions_jurisdiction(unit.text):
                     task.is_jurisdiction_sensitive = True
                     break
 
