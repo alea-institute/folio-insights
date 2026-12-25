@@ -20,6 +20,7 @@ After the stages run, the results are written to JSON and persisted to the corpu
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -49,6 +50,13 @@ def _discovery_checkpoint_dir(output_dir: Path, checkpoint_dir: Path | None) -> 
     return Path(output_dir) / "discovery_checkpoints"
 
 
+def _inputs_digest(units: list[dict], approved: list[DiscoveredTask]) -> str:
+    """Identify what a discovery run reads: the extracted units and the locked decisions."""
+    tasks = sorted((t.model_dump(mode="json") for t in approved), key=lambda t: t["id"])
+    body = json.dumps([units, tasks], sort_keys=True)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
 class DiscoveryCheckpoint:
     """Checkpoint management for task discovery pipeline stages.
 
@@ -62,8 +70,13 @@ class DiscoveryCheckpoint:
         job: DiscoveryJob,
         output_dir: Path,
         checkpoint_dir: Path | None = None,
+        inputs: str = "",
     ) -> Path:
-        """Serialize discovery checkpoint to disk (atomically: temp file, fsync, rename)."""
+        """Serialize discovery checkpoint to disk (atomically: temp file, fsync, rename).
+
+        ``inputs`` identifies what the run read (:func:`_inputs_digest`); :meth:`load` returns
+        the checkpoint only to a run that read the same.
+        """
         checkpoint_dir = _discovery_checkpoint_dir(output_dir, checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
         checkpoint_path = checkpoint_dir / f"{stage_name}.json"
@@ -71,6 +84,7 @@ class DiscoveryCheckpoint:
         data = {
             "stage": stage_name,
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            "inputs": inputs,
             "task_count": len(job.task_candidates),
             "job": job.model_dump(),
         }
@@ -95,9 +109,12 @@ class DiscoveryCheckpoint:
 
     @staticmethod
     def load(
-        stage_name: str, output_dir: Path, checkpoint_dir: Path | None = None
+        stage_name: str,
+        output_dir: Path,
+        checkpoint_dir: Path | None = None,
+        inputs: str = "",
     ) -> DiscoveryJob | None:
-        """Load a discovery checkpoint if it exists."""
+        """Load a discovery checkpoint if it exists and its run read the same ``inputs``."""
         checkpoint_path = (
             _discovery_checkpoint_dir(output_dir, checkpoint_dir) / f"{stage_name}.json"
         )
@@ -107,6 +124,10 @@ class DiscoveryCheckpoint:
         try:
             with open(checkpoint_path, encoding="utf-8") as f:
                 data = json.load(f)
+            if data.get("inputs", "") != inputs:
+                logger.info("Discovery checkpoint %s has other inputs; will re-run stage",
+                            checkpoint_path)
+                return None
             return DiscoveryJob(**data["job"])
         except Exception:
             logger.warning(
@@ -156,6 +177,8 @@ class TaskDiscoveryOrchestrator:
     ) -> None:
         self.settings = settings
         self._db_path = db_path  # Path to SQLite DB; None = no decision persistence
+        #: Whether the last :meth:`run` returned the finished result of an identical run.
+        self.reused = False
         self._stages: list[DiscoveryStage] = (
             list(stages) if stages is not None else self._build_stages()
         )
@@ -278,7 +301,8 @@ class TaskDiscoveryOrchestrator:
 
         Args:
             corpus_name: Name of the corpus to discover tasks in.
-            resume: Whether to resume from checkpoints if available.
+            resume: Whether to resume from checkpoints, and to return the previous result when
+                a finished run in the default directory read the same units and decisions.
             checkpoint_dir: Where stage checkpoints live (default
                 ``<corpus>/discovery_checkpoints``); queued jobs use a job-scoped directory.
             progress: Stage-boundary callback (``StageProgress``); may raise to stop the run.
@@ -303,6 +327,17 @@ class TaskDiscoveryOrchestrator:
         approved_tasks = await self._load_approved_decisions(corpus_name)
         pre_run_task_ids = {t.id for t in approved_tasks}
         pre_run_tasks = {t.id: t for t in approved_tasks}
+
+        inputs = _inputs_digest(data.get("units", []), approved_tasks)
+        db_path = self._db_path or (corpus_dir / "review.db")
+        self.reused = False
+        if checkpoint_dir is None:
+            if resume and (finished := self._finished_run(corpus_dir, db_path, inputs)):
+                self.reused = True
+                logger.info("Discovery for '%s' is up to date", corpus_name)
+                return finished
+            # From here on the output no longer matches a finished run until this one ends.
+            self._finished_path(corpus_dir).unlink(missing_ok=True)
 
         # 3. Create DiscoveryJob, injecting approved tasks as locked
         job = DiscoveryJob(
@@ -332,7 +367,8 @@ class TaskDiscoveryOrchestrator:
             if resume and DiscoveryCheckpoint.has_checkpoint(
                 stage_name, corpus_dir, checkpoint_dir
             ):
-                restored = DiscoveryCheckpoint.load(stage_name, corpus_dir, checkpoint_dir)
+                restored = DiscoveryCheckpoint.load(
+                    stage_name, corpus_dir, checkpoint_dir, inputs)
                 if restored is not None:
                     job = restored
                     logger.info(
@@ -365,7 +401,7 @@ class TaskDiscoveryOrchestrator:
             )
 
             # Save checkpoint
-            DiscoveryCheckpoint.save(stage_name, job, corpus_dir, checkpoint_dir)
+            DiscoveryCheckpoint.save(stage_name, job, corpus_dir, checkpoint_dir, inputs)
             await notify_stage(progress, "done", stage_name, index, total, job)
 
         # 5. DIFF COMPUTATION: Compare new results against approved state
@@ -374,19 +410,16 @@ class TaskDiscoveryOrchestrator:
         # 6. Write output files
         pipeline_duration = time.monotonic() - pipeline_start
         self._write_output(job, corpus_dir, diff)
-        if checkpoint_dir is None:
-            # Left behind, a finished run's checkpoints would replay it over a newer extraction.
-            for stage in self._stages:
-                DiscoveryCheckpoint.invalidate(stage.name, corpus_dir)
 
         # 6b. Persist to review.db so `export` and the reviewer UI can read the results (B4).
         #     A failure is reported loudly (log and stderr): without the database, `export`
         #     would find no tasks with no obvious cause.
-        db_path = self._db_path or (corpus_dir / "review.db")
+        persisted = False
         try:
             from folio_insights.persistence import persist_discovery
 
             await persist_discovery(db_path, corpus_name, job)
+            persisted = True
         except Exception:
             logger.exception("Failed to persist discovery results to %s", db_path)
             print(
@@ -394,6 +427,11 @@ class TaskDiscoveryOrchestrator:
                 "tasks. See the log.",
                 file=sys.stderr,
             )
+        if checkpoint_dir is None:
+            if persisted:
+                self._mark_finished(corpus_dir, inputs)
+            for stage in self._stages:
+                DiscoveryCheckpoint.invalidate(stage.name, corpus_dir)
 
         task_count = len(
             job.task_hierarchy.tasks if job.task_hierarchy else []
@@ -413,6 +451,33 @@ class TaskDiscoveryOrchestrator:
         )
 
         return job
+
+    @staticmethod
+    def _finished_path(corpus_dir: Path) -> Path:
+        return corpus_dir / "discovery_checkpoints" / "finished.json"
+
+    def _mark_finished(self, corpus_dir: Path, inputs: str) -> None:
+        """Record that ``discovery.json`` is the complete result for ``inputs``."""
+        path = self._finished_path(corpus_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256((corpus_dir / "discovery.json").read_bytes()).hexdigest()
+        # A torn marker does not parse, and the next run then starts over.
+        path.write_text(json.dumps({"inputs": inputs, "discovery_sha256": digest}),
+                        encoding="utf-8")
+
+    def _finished_run(self, corpus_dir: Path, db_path: Path, inputs: str) -> DiscoveryJob | None:
+        """The finished result for the same ``inputs``, if every output is still in place."""
+        if not all(p.exists() for p in (corpus_dir / "task_tree.json",
+                                        corpus_dir / "discovery_diff.json", db_path)):
+            return None
+        try:
+            marker = json.loads(self._finished_path(corpus_dir).read_text(encoding="utf-8"))
+            raw = (corpus_dir / "discovery.json").read_bytes()
+            if marker != {"inputs": inputs, "discovery_sha256": hashlib.sha256(raw).hexdigest()}:
+                return None
+            return DiscoveryJob(**json.loads(raw))
+        except (OSError, ValueError):
+            return None
 
     def _compute_diff(
         self,
