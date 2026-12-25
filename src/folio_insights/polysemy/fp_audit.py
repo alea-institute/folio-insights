@@ -450,6 +450,7 @@ def _emit_audit_report(
         f"**Total reviewed:** {total}",
         f"**Agreements (LLM ~= reviewer):** {agreements}",
         f"**Disagreements (surfaced below):** {len(disagreements)}",
+        f"**Not audited (the LLM call failed):** {total - agreements - len(disagreements)}",
         "",
         "> Per D-4: only disagreements are emitted. The reviewer authors",
         "> the final authoritative label in the `Final Label` column.",
