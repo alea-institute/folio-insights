@@ -18,7 +18,8 @@ def replacing(path: Path, *, binary: bool = False) -> Iterator[IO[Any]]:
     gets ordinary permissions; ``tempfile`` would make it private to this user.
     """
     path = Path(path)
-    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    # Not derived from the target's name: a name near the 255-byte limit leaves no room for more.
+    tmp = path.with_name(f".{uuid.uuid4().hex}.tmp")
     try:
         with open(tmp, "xb" if binary else "x", encoding=None if binary else "utf-8") as handle:
             yield handle
