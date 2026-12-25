@@ -149,10 +149,13 @@ async def test_a_run_that_could_not_write_review_db_is_not_called_finished(
     await corpus.discover()
     corpus.extract("b")
     monkeypatch.setattr(persistence, "persist_discovery", broken)
-    await corpus.discover()
+    with pytest.raises(RuntimeError, match=r"could not be saved to .*review\.db \(disk full\)"):
+        await corpus.discover()
+    stages = corpus.runs()
     monkeypatch.setattr(persistence, "persist_discovery", real)
     await corpus.discover()
 
+    assert corpus.runs() == stages  # saving again costs no model call
     with sqlite3.connect(corpus.db) as conn:
         assert ("t-b",) in conn.execute("SELECT task_id FROM task_decisions").fetchall()
 
