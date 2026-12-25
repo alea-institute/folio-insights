@@ -193,3 +193,46 @@ def test_historical_window_preserves_evidence_and_boundaries(
     assert window.contains(start)
     assert window.contains(later - timedelta(microseconds=1))
     assert window.contains(later) is (not closed)
+
+
+CLOSING_FIELDS = ["repeal_date", "overruled_date", "superseded_date"]
+
+
+@pytest.mark.parametrize("field", CLOSING_FIELDS)
+def test_unclassified_source_ends_at_its_closing_date(field: str) -> None:
+    """``kind`` defaults to "other": a supplied closing date still ends the window."""
+    meta = SourceTimeMetadata(**{"effective_date": date(2000, 1, 1), field: date(2010, 1, 1)})
+
+    assert infer_valid_time(meta) == ValidTimeWindow(
+        start=datetime(2000, 1, 1, tzinfo=UTC),
+        end=datetime(2010, 1, 1, tzinfo=UTC),
+        evidence=("effective_date=2000-01-01", f"{field}=2010-01-01"),
+    )
+
+
+@pytest.mark.parametrize("closing", [date(1999, 12, 31), date(2000, 1, 1)])
+@pytest.mark.parametrize("field", CLOSING_FIELDS)
+def test_unclassified_source_closed_by_its_start_has_no_window(field: str, closing: date) -> None:
+    meta = SourceTimeMetadata(**{"effective_date": date(2000, 1, 1), field: closing})
+
+    assert infer_valid_time(meta) is None
+
+
+def test_earliest_closing_date_wins() -> None:
+    meta = SourceTimeMetadata(
+        effective_date=date(2000, 1, 1),
+        superseded_date=date(2012, 1, 1), repeal_date=date(2010, 1, 1),
+    )
+
+    window = infer_valid_time(meta)
+    assert window is not None and window.end == datetime(2010, 1, 1, tzinfo=UTC)
+    assert window.evidence[-1] == "repeal_date=2010-01-01"
+
+
+def test_case_known_only_by_effective_date_ends_when_overruled() -> None:
+    meta = SourceTimeMetadata(
+        kind="case", effective_date=date(2000, 1, 1), overruled_date=date(2010, 1, 1),
+    )
+
+    window = infer_valid_time(meta)
+    assert window is not None and window.end == datetime(2010, 1, 1, tzinfo=UTC)
