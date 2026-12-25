@@ -314,4 +314,14 @@
 		font-size: 13px;
 		color: var(--text-dim);
 	}
+
+	@media (max-width: 700px) {
+		.corpus-sidebar {
+			width: 100%;
+			height: auto;
+			max-height: 35vh;
+			border-right: 0;
+			border-bottom: 4px solid var(--border);
+		}
+	}
 </style>

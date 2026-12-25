@@ -595,4 +595,16 @@
 		white-space: nowrap;
 		border: 0;
 	}
+
+	/* Phone: the corpus list goes above the upload pane. */
+	@media (max-width: 700px) {
+		.upload-layout {
+			flex-direction: column;
+			height: auto;
+		}
+
+		.upload-main {
+			overflow-y: visible;
+		}
+	}
 </style>
