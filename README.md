@@ -417,6 +417,8 @@ tests/                pytest suite
 
 Open an issue before large changes; send small fixes and doc edits as pull requests. Run the fast suite (about 3,500 tests) with `pytest -m "not slow and not gate5"`; integration tests need folio-enrich checked out. The repo has no GitHub Actions yet, so attach your local test results to each PR. Changes to confidence thresholds, gating, or tagging paths need a written rationale, because downstream consumers depend on them.
 
+Gate 5 (`-m gate5`) builds the images and publishes them to a public registry, so it stays skipped unless you set `GATE5_REQUIRED=1`.
+
 Run the wall-clock SLO benchmarks on quiet hardware with `FOLIO_INSIGHTS_PERF=1 uv run --no-sync pytest -m perf`.
 
 ## Out of scope

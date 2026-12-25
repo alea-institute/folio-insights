@@ -247,8 +247,11 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
 
     Creates the database and schema when absent. Re-runs upsert: only machine-owned
     columns change, so a reviewer's ``status``, ``edited_label`` and notes survive
-    (``ON CONFLICT ... DO UPDATE``). ``job`` exposes ``task_hierarchy`` (``tasks`` and
-    ``task_unit_links``) and ``contradictions``.
+    (``ON CONFLICT ... DO UPDATE``). Tasks and links that an earlier run wrote, this run did
+    not find and nobody touched are removed (:func:`_remove_stale`). A run takes a while, so
+    what a reviewer decided, moved, merged or deleted meanwhile wins over what it found.
+    ``job`` exposes ``task_hierarchy`` (``tasks`` and ``task_unit_links``) and
+    ``contradictions``.
     """
     import aiosqlite
 
@@ -259,8 +262,16 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
     async with aiosqlite.connect(str(db_path)) as db:
         await apply_schema(db, new_file=new_file)
 
+        # One transaction from the first read, so no reviewer's edit falls in between.
+        await db.execute("BEGIN IMMEDIATE")
+        parent_of_gone, merged = await _gone_tasks(db, corpus_name, job)
+        links: dict[str, list[str]] = {}
+
         if job.task_hierarchy:
             for task in job.task_hierarchy.tasks:
+                if task.id in parent_of_gone:
+                    continue
+                parent = parent_of_gone.get(task.parent_task_id, task.parent_task_id)
                 await db.execute(
                     """
                     INSERT INTO task_decisions
@@ -270,7 +281,11 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                     ON CONFLICT(task_id) DO UPDATE SET
                         folio_iri = excluded.folio_iri,
                         label = excluded.label,
-                        parent_task_id = excluded.parent_task_id,
+                        parent_task_id = CASE
+                            WHEN status != 'unreviewed' OR task_id IN (
+                                SELECT source_task_id FROM hierarchy_edits
+                                WHERE corpus_name = excluded.corpus_name AND edit_type = 'move')
+                            THEN parent_task_id ELSE excluded.parent_task_id END,
                         is_procedural = excluded.is_procedural,
                         canonical_order = excluded.canonical_order,
                         updated_at = datetime('now')
@@ -279,15 +294,19 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                         task.id,
                         corpus_name,
                         task.folio_iri,
-                        task.label,
-                        task.parent_task_id,
+                        # An edited task shows the reviewer's label; this column is the machine's.
+                        task.metadata.get("machine_label") or task.label,
+                        parent if parent != task.id else None,
                         int(task.is_procedural),
                         task.canonical_order,
                         int(task.is_manual),
                     ),
                 )
 
-            for task_id, unit_ids in job.task_hierarchy.task_unit_links.items():
+            for found_id, unit_ids in job.task_hierarchy.task_unit_links.items():
+                if (task_id := merged.get(found_id, found_id)) not in parent_of_gone:
+                    links.setdefault(task_id, []).extend(unit_ids)
+            for task_id, unit_ids in links.items():
                 for uid in unit_ids:
                     await db.execute(
                         """
@@ -296,8 +315,11 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                         """,
                         (task_id, uid, corpus_name),
                     )
+            await _remove_stale(db, corpus_name, job, links, set(parent_of_gone))
 
         for c in job.contradictions:
+            if (task_id := merged.get(c.task_id, c.task_id)) in parent_of_gone:
+                continue
             await db.execute(
                 """
                 INSERT INTO contradictions
@@ -309,7 +331,7 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
                     contradiction_type = excluded.contradiction_type
                 """,
                 (
-                    c.task_id,
+                    task_id,
                     c.unit_id_a,
                     c.unit_id_b,
                     corpus_name,
@@ -321,6 +343,84 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.commit()
 
     logger.info("Persisted discovery results to review.db for corpus '%s'", corpus_name)
+
+
+async def _gone_tasks(
+    db: Any, corpus_name: str, job: Any
+) -> tuple[dict[str, str | None], dict[str, str]]:
+    """Tasks a reviewer merged away or deleted, some maybe while the run was going.
+
+    Returns the task that now holds each one's subtasks (``None``: they are top level), and for
+    a merged one the task that took its units.
+    """
+    stored = {row[0] for row in await db.execute_fetchall(
+        "SELECT task_id FROM task_decisions WHERE corpus_name = ?", (corpus_name,))}
+    into: dict[str, str | None] = {  # the last edit of a task counts
+        source: target if kind == "merge" else None
+        for source, target, kind in await db.execute_fetchall(
+            "SELECT source_task_id, target_task_id, edit_type FROM hierarchy_edits "
+            "WHERE corpus_name = ? AND edit_type IN ('merge', 'delete') "
+            "AND source_task_id IS NOT NULL ORDER BY id", (corpus_name,))
+        if source not in stored}
+    found_parent = {t.id: t.parent_task_id for t in job.task_hierarchy.tasks} \
+        if job.task_hierarchy else {}
+
+    parents: dict[str, str | None] = {}
+    merged: dict[str, str] = {}
+    for task_id in into:
+        at: str | None = task_id
+        only_merges, seen = True, set()
+        while at in into and at not in seen:
+            seen.add(at)
+            only_merges &= into[at] is not None
+            at = into[at] or found_parent.get(at)
+        parents[task_id] = None if at in seen else at
+        if only_merges and at is not None and at not in seen:
+            merged[task_id] = at
+    return parents, merged
+
+
+async def _remove_stale(
+    db: Any, corpus_name: str, job: Any, task_links: dict[str, list[str]], gone_ids: set[str]
+) -> None:
+    """Drop an earlier run's rows that this run did not produce and no reviewer touched.
+
+    A task stays when it is decided, manual, edited, noted, moved, or above a task that stays.
+    Links go when they are the machine's own and the task was found without that unit, or the
+    unit no longer exists. Unresolved contradictions go with their task or units.
+    """
+    found = {t.id for t in job.task_hierarchy.tasks} - gone_ids
+    rows = list(await db.execute_fetchall(
+        "SELECT task_id, parent_task_id, status = 'unreviewed' AND NOT is_manual "
+        "AND COALESCE(edited_label, '') = '' AND COALESCE(reviewer_note, '') = '' "
+        "AND task_id NOT IN (SELECT source_task_id FROM hierarchy_edits WHERE corpus_name = ? "
+        "AND edit_type = 'move' AND source_task_id IS NOT NULL) "
+        "FROM task_decisions WHERE corpus_name = ?", (corpus_name, corpus_name)))
+    parent = {task_id: parent_id for task_id, parent_id, _untouched in rows}
+    keep: set[str] = set()
+    for task_id, _parent, untouched in rows:
+        at = task_id if task_id in found or not untouched else None
+        while at is not None and at in parent and at not in keep:
+            keep.add(at)
+            at = parent[at]
+    gone = [(t, corpus_name) for t in parent if t not in keep]
+    await db.executemany("DELETE FROM task_decisions WHERE task_id = ? AND corpus_name = ?", gone)
+
+    linked = {(t, u) for t, units in task_links.items() for u in units}
+    units = {u.id for u in getattr(job, "knowledge_units", ())}
+    links = await db.execute_fetchall(
+        "SELECT id, task_id, unit_id FROM task_unit_links WHERE corpus_name = ? "
+        "AND assignment_source = 'discovery' AND NOT reviewed", (corpus_name,))
+    await db.executemany("DELETE FROM task_unit_links WHERE id = ?", [
+        (link_id,) for link_id, task_id, unit_id in links
+        if task_id not in keep or (units and unit_id not in units)
+        or (task_id in found and (task_id, unit_id) not in linked)])
+    disputes = await db.execute_fetchall(
+        "SELECT id, task_id, unit_id_a, unit_id_b FROM contradictions "
+        "WHERE corpus_name = ? AND resolution IS NULL", (corpus_name,))
+    await db.executemany("DELETE FROM contradictions WHERE id = ?", [
+        (row_id,) for row_id, task_id, a, b in disputes
+        if task_id not in keep or (units and not {a, b} <= units)])
 
 
 LEGACY_READ_ONLY_TRIGGERS_SQL = """\

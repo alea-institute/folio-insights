@@ -233,6 +233,9 @@ export interface CorpusFile {
 	filename: string;
 	size_bytes: number;
 	format: string;
+	status: 'pending' | 'complete' | 'error';
+	/** Why the last run got no text from the file. */
+	error: string | null;
 }
 
 export async function fetchCorpora(): Promise<CorpusInfo[] | { error: string }> {
