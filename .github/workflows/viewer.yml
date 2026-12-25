@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   browser-a11y:
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, which the locked Playwright (1.59.1) cannot install on.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

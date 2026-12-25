@@ -175,6 +175,16 @@ def _mean(values: list[int]) -> float:
     return round(sum(values) / len(values), 6)
 
 
+def book_mean(artifact: RubricArtifact, by_unit: Mapping[str, float]) -> float:
+    """The rubric's roll-up (docs/rubrics/extraction-quality-v1.md, Aggregation): the mean of
+    each chapter's mean, so a long chapter cannot outvote a short one."""
+    chapters: dict[str, list[float]] = {}
+    for unit in artifact.units:
+        chapters.setdefault(unit.chapter, []).append(by_unit[unit.id])
+    means = [sum(scores) / len(scores) for scores in chapters.values()]
+    return round(sum(means) / len(means), 6)
+
+
 # ── RUB-EXTRACT-03 ────────────────────────────────────────────────────────
 
 
@@ -210,12 +220,11 @@ def iri_validity(artifact: RubricArtifact, oracle: IriOracle | None) -> Criterio
             "gate": "soft_fail" if issues else "pass",
             "issues": issues,
         }
-    scores = [entry["score"] for entry in per_unit.values()]
     capped = sorted(uid for uid, entry in per_unit.items() if entry["issues"])
     return CriterionResult(
         id=cid,
         computed=True,
-        score=_mean(scores),
+        score=book_mean(artifact, {uid: entry["score"] for uid, entry in per_unit.items()}),
         gate="soft_fail" if capped else "pass",
         per_unit=per_unit,
         reason=(f"{len(capped)} unit(s) carry an invalid or mislabeled IRI; their mapping "
@@ -353,7 +362,7 @@ def source_anchoring(artifact: RubricArtifact) -> CriterionResult:
     return CriterionResult(
         id=cid,
         computed=True,
-        score=_mean([entry["score"] for entry in per_unit.values()]),
+        score=book_mean(artifact, {uid: entry["score"] for uid, entry in per_unit.items()}),
         gate="fail" if failing else "pass",
         per_unit=per_unit,
         reason=(f"{len(failing)} unit(s) carry no verifying anchor" if failing
