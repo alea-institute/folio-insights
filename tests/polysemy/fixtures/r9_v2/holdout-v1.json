@@ -1,0 +1,3732 @@
+{
+ "format": "folio-insights/polysemy-labeled-set/v1",
+ "description": "Held-out polysemy cases for fi-2. Agent-authored synthetic paraphrase; no source text. Never tune on these: see README.md.",
+ "labeling": {
+  "labeler": "agent",
+  "authored": "2026-12-25"
+ },
+ "certification": null,
+ "cases": [
+  {
+   "id": "h-bank",
+   "term": "bank",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "The bank of a navigable river lies between the ordinary low and high stages of the water.",
+     "Although privately owned, the banks of navigable waterways remain open to certain public uses.",
+     "Where a levee stands near the water, it marks the landward limit of that strip."
+    ],
+    "uk.england.common_law": [
+     "The relationship between bank and customer is essentially one of debtor and creditor.",
+     "Money paid into a current account belongs to the institution, which owes an equivalent sum.",
+     "A bank must follow its customer's mandate and may be liable for paying a forged cheque."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "One framework speaks of the land edging a river and the other of a financial institution, so only the spelling is shared."
+   }
+  },
+  {
+   "id": "h-custom",
+   "term": "custom",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Custom arises from a practice long repeated and generally accepted as having the force of law.",
+     "Legislation ranks above custom, which can never abrogate an enacted text.",
+     "A judge may look to settled community practice as a source of law where statutes are silent."
+    ],
+    "uk.england.common_law": [
+     "The shopkeeper claimed for custom lost while the defendant's scaffolding blocked the entrance.",
+     "Goodwill is often described as the likelihood that existing buyers will keep coming back.",
+     "A departing employee may be restrained from soliciting the custom of former clients."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A source of legal rules and the patronage a business enjoys are separate concepts that happen to be spelled alike."
+   }
+  },
+  {
+   "id": "h-interdiction",
+   "term": "interdiction",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Full interdiction is reserved for adults who consistently cannot make or communicate reasoned decisions about their affairs.",
+     "The court appoints a curator to look after someone whose infirmity prevents self-care.",
+     "A limited interdiction removes only those powers the individual is unable to exercise safely."
+    ],
+    "us.common_law": [
+     "Highway interdiction units look for vehicles believed to be transporting narcotics.",
+     "The Coast Guard boarded the vessel on the high seas and seized its cargo of cocaine.",
+     "Officers assigned to drug interdiction still need reasonable suspicion to prolong a traffic stop."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Protective decrees for infirm adults have nothing in common with intercepting smuggled drugs."
+   }
+  },
+  {
+   "id": "h-confusion",
+   "term": "confusion",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "When the debtor inherits the claim against himself, confusion extinguishes the debt.",
+     "Confusion takes place once the qualities of obligee and obligor are united in a single individual.",
+     "If the creditor becomes the principal debtor's successor, the surety is freed along with the principal."
+    ],
+    "us.common_law": [
+     "Trademark infringement turns on whether shoppers are likely to be misled about where a product comes from.",
+     "Survey evidence can show actual confusion between two competing brand names.",
+     "Similar packaging increases the likelihood of confusion among ordinary purchasers."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Extinction of a debt by union of its two sides is unconnected to consumers mixing up brands."
+   }
+  },
+  {
+   "id": "h-representation",
+   "term": "representation",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Representation lets grandchildren take the share their deceased parent would have received from the estate.",
+     "In the direct descending line, representation operates without limit, however remote the generation.",
+     "Ascendants do not benefit from this fiction, because the nearer relative always excludes the more distant."
+    ],
+    "uk.england.common_law": [
+     "A false statement of existing fact that induces a bargain may entitle the innocent side to rescind.",
+     "The buyer relied on a representation about the car's mileage made before signing.",
+     "Mere puffery or honest belief will not normally amount to an actionable representation."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Stepping into a dead parent's place on inheritance is a wholly different idea from asserting a fact to induce a deal."
+   }
+  },
+  {
+   "id": "h-collation",
+   "term": "collation",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Collation requires a descendant to bring lifetime gifts back into the mass before the estate is divided.",
+     "A parent may dispense a child from collation by clearly stating that the gift is an extra portion.",
+     "The obligation may be met by returning the thing itself or by taking less from what remains."
+    ],
+    "uk.england.common_law": [
+     "The clerk certified the photocopy after collation against the original deed.",
+     "Errors in the trial bundle were traced to poor collation of its loose pages.",
+     "Each copy was checked line by line with the signed document before the completion meeting."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Restoring gifts to an inheritance and checking or assembling pages are unrelated operations under one spelling."
+   }
+  },
+  {
+   "id": "h-vice",
+   "term": "vice",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A redhibitory vice renders the thing useless, or so inconvenient that no buyer would have purchased it.",
+     "Defects that the buyer knew of, or should have discovered, do not support an action against the vendor.",
+     "The vice must have existed before the sale, and early appearance raises a presumption that it did."
+    ],
+    "uk.england.common_law": [
+     "The apprentice's hand was crushed when the bench vice slipped from its worn mounting.",
+     "An employer who supplies a workshop vice with a cracked jaw fails to provide safe equipment.",
+     "Expert engineers examined the clamp's screw thread to learn why it had suddenly given way."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A disqualifying defect in a thing sold bears no relation to a workbench clamp."
+   }
+  },
+  {
+   "id": "h-discussion",
+   "term": "discussion",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Under older law, a surety pleading discussion could insist that the debtor's own property be seized first.",
+     "Suretyship no longer carries the benefit of discussion unless the parties have agreed to it.",
+     "The creditor may now proceed directly against the surety without first exhausting the principal's assets."
+    ],
+    "uk.england.common_law": [
+     "Settlement discussions marked without prejudice are generally kept from the trial judge.",
+     "A preliminary discussion between commercial parties does not by itself create binding terms.",
+     "The parties met twice over lunch and talked through a possible sale, but nothing was agreed."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The surety's plea to exhaust the debtor first is a technical defence, not an exchange of talk."
+   }
+  },
+  {
+   "id": "h-simulation",
+   "term": "simulation",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A contract is a simulation when, by mutual agreement, it does not express the parties' true intent.",
+     "An absolute simulation has no effects between those who signed it.",
+     "The counterletter reveals what the parties really meant behind the public act."
+    ],
+    "us.common_law": [
+     "A computer simulation of the collision must rest on data and assumptions accepted by engineers.",
+     "Jurors were shown an animated model of how the bridge might have failed under load.",
+     "Courts treat a simulation with predictive outputs more strictly than a purely illustrative drawing."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A sham transaction and an engineering model share a word but answer entirely different legal questions."
+   }
+  },
+  {
+   "id": "h-remission",
+   "term": "remission",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Remission of a debt by the creditor extinguishes the obligation, whether it is express or tacit.",
+     "Voluntarily handing the debtor the signed paper evidencing the loan suggests that nothing more is owed.",
+     "Release of one solidary debtor through remission benefits the others to the extent of that debtor's share."
+    ],
+    "us.common_law": [
+     "The patient's lymphoma had been in remission for four years when the scan was misread.",
+     "Delayed diagnosis reduced the plaintiff's chance of long-term survival by half.",
+     "An oncologist testified that earlier chemotherapy would probably have produced a lasting remission."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Forgiving a debt and the retreat of an illness are independent concepts belonging to different fields."
+   }
+  },
+  {
+   "id": "h-plant",
+   "term": "plant",
+   "gold": "homonymy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A cultivated plant rooted in the soil is ordinarily a component part of the land.",
+     "Unharvested crops and standing timber follow the tract unless they belong to someone else.",
+     "Once cut from the ground, a plant becomes a movable distinct from the estate."
+    ],
+    "uk.england.common_law": [
+     "Employers owe a personal duty to provide safe plant and a safe system of work.",
+     "The hire company supplied excavators, cranes, and other plant to the building contractor.",
+     "Machinery left idle on site because of the employer's delay may support a claim for extra cost."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Growing vegetation and industrial machinery are distinct referents, with nothing legal linking them."
+   }
+  },
+  {
+   "id": "h-fixture",
+   "term": "fixture",
+   "gold": "homonymy",
+   "senses": {
+    "us.common_law": [
+     "A furnace bolted into the basement has become a fixture and passes with the real estate.",
+     "Courts weigh annexation, adaptation, and intent in deciding whether an item now belongs to the land.",
+     "Trade fixtures may usually be removed by the tenant before the term ends."
+    ],
+    "uk.england.common_law": [
+     "The brokers confirmed the fixture of the vessel for a voyage from Rotterdam to Lagos.",
+     "A recap email listing freight, laytime, and demurrage recorded the main charterparty terms.",
+     "Until subjects are lifted, there is generally no binding fixture between owner and charterer."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Property annexed to land and the booking of a ship are unrelated notions sharing one label."
+   }
+  },
+  {
+   "id": "h-collateral",
+   "term": "collateral",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "Collateral is the property subject to a security interest granted by the debtor.",
+     "After default the secured creditor may repossess and dispose of the equipment in a commercially reasonable way.",
+     "A financing statement must indicate the collateral it covers, though a broad description can suffice."
+    ],
+    "us.louisiana.civil_code": [
+     "Siblings, nephews, and cousins are collateral relations because they share an ancestor without descending from one another.",
+     "Kin in the collateral line are ranked by counting up to the common ancestor and down again.",
+     "Brothers and sisters inherit separate property when the deceased leaves no descendants."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.louisiana.civil_code"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Assets securing a debt and relatives outside the direct line are different things altogether."
+   }
+  },
+  {
+   "id": "h-issue",
+   "term": "issue",
+   "gold": "homonymy",
+   "senses": {
+    "us.common_law": [
+     "The deed gave the farm to the daughter for life, then to her surviving issue.",
+     "At common law an estate tail descended only through lineal offspring.",
+     "If the life tenant dies without issue, the gift over takes effect."
+    ],
+    "us.federal.frcp": [
+     "A district court may order a separate trial of one or more issues to avoid prejudice.",
+     "Summary judgment is improper when the record shows a genuine dispute about an important fact.",
+     "A jury demand may specify each issue the party wants tried by jurors."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Offspring and a point in controversy are unrelated meanings, even though both arise in court papers."
+   }
+  },
+  {
+   "id": "h-distress",
+   "term": "distress",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "Distress allowed a landlord to seize a tenant's belongings on the premises for unpaid rent.",
+     "Certain items, such as tools of the tenant's trade, were traditionally protected from seizure.",
+     "Commercial landlords must now use a statutory recovery scheme in place of levying distress."
+    ],
+    "us.common_law": [
+     "Recovery for emotional distress usually demands conduct that is extreme and outrageous.",
+     "A bystander who sees a close relative killed may sue for the resulting mental anguish.",
+     "Severe distress can be shown through therapy records, sleeplessness, and loss of employment."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A landlord's self-help seizure for rent is conceptually remote from psychological suffering."
+   }
+  },
+  {
+   "id": "h-battery",
+   "term": "battery",
+   "gold": "homonymy",
+   "senses": {
+    "us.common_law": [
+     "Battery is an intentional act that results in harmful or offensive contact with another.",
+     "Surgery performed without any permission may be battery even if it is skillfully done.",
+     "The victim need not have been aware of the touching when it happened."
+    ],
+    "us.ucc": [
+     "The buyer rejected the forklifts because each battery failed within an hour of charging.",
+     "A lithium cell that overheats in ordinary use is not fit for its ordinary purpose.",
+     "Every shipment of replacement batteries had to conform to the voltage stated in the purchase order."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "An intentional tort and a device storing electricity merely share a name."
+   }
+  },
+  {
+   "id": "h-strike",
+   "term": "strike",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "A motion to strike must ordinarily be made before the moving party files a response.",
+     "An insufficient defense can be removed from the answer on the judge's own initiative.",
+     "Requests to strike are disfavored when the challenged allegations bear some connection to the claims."
+    ],
+    "us.common_law": [
+     "Workers who strike over unsafe conditions engage in protected concerted activity.",
+     "The union posted pickets at the factory gate after wage talks collapsed.",
+     "An employer may hire permanent replacements during an economic strike."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Deleting text from a court filing is unrelated to employees withholding their labor."
+   }
+  },
+  {
+   "id": "h-cover",
+   "term": "cover",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "A buyer may cover by promptly purchasing replacement goods from another supplier.",
+     "Recovery is measured by the difference between what the substitute cost and the original contract sum.",
+     "Failure to cover does not bar the buyer from other remedies, though it may limit consequential loss."
+    ],
+    "uk.england.common_law": [
+     "The policy provided cover for storm damage but excluded gradual deterioration.",
+     "Insurers may refuse to pay if the policyholder failed to make a fair presentation of the risk.",
+     "Temporary cover was in place under a cover note when the warehouse burned down."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Buying substitute goods is a sales remedy, whereas the other usage refers to insurance protection."
+   }
+  },
+  {
+   "id": "h-pound",
+   "term": "pound",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "The court gave judgment in pounds sterling, although the loss had been felt in euros.",
+     "A peppercorn or a single pound may be enough to support a promise.",
+     "Damages may be awarded in a foreign currency where that best reflects the claimant's loss."
+    ],
+    "us.common_law": [
+     "The city took the stray dog to the pound and mailed its owner a redemption notice.",
+     "Livestock found wandering on the highway could be shut up until the owner paid for their keep.",
+     "Animals held at the pound may be destroyed if nobody claims them within the statutory period."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A unit of money and a place for confining stray animals are textbook unrelated meanings."
+   }
+  },
+  {
+   "id": "h-check",
+   "term": "check",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "The check directs the drawer's bank to pay a fixed sum whenever the holder asks.",
+     "The drawee may refuse an item presented more than six months after its date.",
+     "By certifying a check, the bank accepts it and becomes liable for the amount."
+    ],
+    "us.common_law": [
+     "The executive veto operates as a check on legislative power.",
+     "Judicial review keeps the other branches within the limits set by the constitution.",
+     "Each branch was designed to check the ambitions of its rivals."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A payment instrument and a restraint on governmental power are separate ideas."
+   }
+  },
+  {
+   "id": "h-protest",
+   "term": "protest",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "Protest is a certificate, made by a notary or similar official, stating that an instrument was dishonored.",
+     "The document may certify that notice of nonpayment was given to some or all parties.",
+     "Protest of a dishonored item must identify the instrument and state why payment was refused."
+    ],
+    "us.common_law": [
+     "Demonstrators may march on public sidewalks, subject to neutral limits on time, place, and manner.",
+     "A city cannot deny a permit for a protest because it dislikes the organizers' message.",
+     "Police lawfully dispersed the protest only after it turned violent."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A notary's certificate about an unpaid instrument is unconnected to a street demonstration."
+   }
+  },
+  {
+   "id": "h-integration",
+   "term": "integration",
+   "gold": "homonymy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "An integration is a writing that the parties adopt as the final expression of some or all terms.",
+     "A completely integrated agreement leaves no room for proof of consistent additional terms.",
+     "Whether an integration exists is decided by the judge before extrinsic evidence is weighed."
+    ],
+    "us.common_law": [
+     "Federal courts supervised the integration of public schools long after official segregation was held unlawful.",
+     "District lines were redrawn so that Black and white pupils would attend classes together.",
+     "Housing integration was a central goal of the fair housing statutes."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The status of a contractual writing has no relationship to ending racial segregation."
+   }
+  },
+  {
+   "id": "h-specialty",
+   "term": "specialty",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "An action on a specialty may be brought within twelve years rather than six.",
+     "An obligation in a deed binds the maker even though nothing was given in exchange.",
+     "A specialty debt is created by a document under seal, unlike a simple contract debt."
+    ],
+    "us.common_law": [
+     "A cardiologist is held to the standard of care prevailing in that specialty.",
+     "Some states require the plaintiff's medical witness to practice in the same field as the defendant.",
+     "Board certification in a surgical specialty is relevant but does not by itself prove competence."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A deed-based obligation and a physician's field of practice are unrelated concepts."
+   }
+  },
+  {
+   "id": "h-firm",
+   "term": "firm",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "A merchant's signed written promise to hold terms open is firm for the period stated.",
+     "No irrevocable period of this kind can exceed three months, even if the writing says otherwise.",
+     "The quotation was firm, so the dealer could not withdraw it before Friday."
+    ],
+    "uk.england.common_law": [
+     "Each partner is liable for debts the firm incurs while he or she remains a partner.",
+     "Persons carrying on business together with a view of profit may sue under their collective name.",
+     "A retiring partner should tell existing clients that he or she has left the firm."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "One usage describes a commitment that cannot be withdrawn and the other a business run by partners."
+   }
+  },
+  {
+   "id": "h-deposition",
+   "term": "deposition",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "A party may take a deposition by oral questions, normally limited to one day of seven hours.",
+     "Counsel must state objections concisely and without suggesting an answer to the deponent.",
+     "An organization named in a deposition notice must designate people to testify on its behalf."
+    ],
+    "us.louisiana.civil_code": [
+     "Slow deposition of silt along a river enlarges the riparian owner's tract.",
+     "Soil added gradually and imperceptibly to the shore belongs to the owner of the bank.",
+     "Sudden changes of course are treated differently from the steady deposition of sediment."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.louisiana.civil_code"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Out-of-court testimony and the settling of soil by water are plainly separate meanings."
+   }
+  },
+  {
+   "id": "h-solicitor",
+   "term": "solicitor",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "A solicitor holding client money must keep it in a separate account.",
+     "Clients often instruct a lawyer of this kind first, who may then brief a barrister.",
+     "The solicitor owed a duty of care to the disappointed beneficiary of the badly prepared will."
+    ],
+    "us.common_law": [
+     "An ordinance required every door-to-door solicitor to register with the town before calling on homes.",
+     "A blanket ban on canvassers seeking religious donations raises serious free speech concerns.",
+     "Residents could exclude any solicitor by posting a sign at the front gate."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A regulated member of the legal profession and a doorstep salesperson are distinct roles, not shades of one."
+   }
+  },
+  {
+   "id": "h-admission",
+   "term": "admission",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "Each matter is taken as an admission unless the recipient responds within thirty days.",
+     "Facts conceded under this procedure are conclusively established for the pending action only.",
+     "The court may permit an admission to be withdrawn if doing so helps present the merits."
+    ],
+    "us.common_law": [
+     "A hospital must stabilize an emergency patient before refusing admission on financial grounds.",
+     "The nurse failed to record the patient's allergies during intake at the ward.",
+     "Within hours of her admission, the patient fell from an unguarded bed."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Conceding a fact in litigation is unrelated to entering a hospital as a patient."
+   }
+  },
+  {
+   "id": "h-foundation",
+   "term": "foundation",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.fre": [
+     "Counsel must lay a foundation before the photograph can go to the jury.",
+     "A lay observer may describe only matters personally perceived, and preliminary questions establish that basis.",
+     "The objection for lack of foundation was cured when the custodian described how the records were kept."
+    ],
+    "us.common_law": [
+     "A private foundation that fails to distribute enough income each year may owe an excise tax.",
+     "The founder's family controlled the board that made grants to local schools and clinics.",
+     "The attorney general sued the foundation's directors for diverting charitable assets."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Preliminary proof for an exhibit and a grant-making charity do not describe related concepts."
+   }
+  },
+  {
+   "id": "h-conviction",
+   "term": "conviction",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.fre": [
+     "A felony conviction may be used to attack a testifying defendant's truthfulness after careful balancing.",
+     "Crimes involving dishonesty come in regardless of the punishment they carried.",
+     "Once ten years have passed, proof of an old conviction is admitted only in rare circumstances."
+    ],
+    "uk.england.common_law": [
+     "Parents have a right to schooling consistent with their religious and philosophical convictions.",
+     "To be protected, a belief must be genuinely held, cogent, serious, and worthy of respect.",
+     "The employee refused Sunday shifts out of deep religious conviction."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A finding of criminal guilt and a deeply held belief are different subjects altogether."
+   }
+  },
+  {
+   "id": "h-recall",
+   "term": "recall",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.fre": [
+     "A writing may be used to help someone on the stand who cannot recall the event.",
+     "If memory fails completely, an accurate earlier record can be read aloud to the jury.",
+     "Her inability to recall the conversation went to the weight of the testimony."
+    ],
+    "us.common_law": [
+     "The manufacturer issued a recall of two million airbags after several ruptures.",
+     "Selling a car without repairing the known hazard exposed the dealer to liability.",
+     "Some states let consumers recover the cost of a voluntary product recall."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Remembering an event and withdrawing dangerous merchandise are independent ideas."
+   }
+  },
+  {
+   "id": "h-fee",
+   "term": "fee",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "A determinable fee ends automatically when the event named in the grant occurs.",
+     "The holder of the freehold could pass it to heirs generally, without limit of time.",
+     "A fee tail confined descent to the lineal heirs of the original grantee."
+    ],
+    "us.federal.frcp": [
+     "A claim for attorney's fees must normally be filed within fourteen days after judgment.",
+     "Lawyers seeking payment from a class settlement need court approval of the amount.",
+     "The expert may charge a reasonable fee for time spent answering discovery."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "An inheritable estate in land is not a variety of payment for professional work."
+   }
+  },
+  {
+   "id": "h-dock",
+   "term": "dock",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "The accused stood in the dock while the clerk read the indictment.",
+     "A defendant may leave that enclosure to give evidence from the witness box.",
+     "Placing a defendant in a secure dock should not lead the jury to infer guilt."
+    ],
+    "us.ucc": [
+     "The carrier left the crates on the buyer's loading dock at noon.",
+     "Under these shipping terms, the seller's responsibility ends once the cargo is alongside the vessel.",
+     "Pallets sat on the dock for two days before the buyer inspected them."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The place where an accused stands and a platform for freight are unrelated."
+   }
+  },
+  {
+   "id": "h-case",
+   "term": "case",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "The judge must issue a scheduling order early in the case.",
+     "Related lawsuits in the same district may be consolidated when they share common questions.",
+     "A case removed from state court proceeds without repleading unless the judge directs otherwise."
+    ],
+    "us.ucc": [
+     "The buyer ordered ninety cases of olive oil and received only sixty.",
+     "A single broken bottle did not justify refusing the entire shipment.",
+     "Every case was stenciled with the lot number shown on the invoice."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A lawsuit and a packing box are separate words that happen to coincide in form."
+   }
+  },
+  {
+   "id": "h-libel",
+   "term": "libel",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "Libel is defamation in permanent form, such as print or broadcast.",
+     "A claimant must show that the published words caused, or are likely to cause, serious harm.",
+     "Truth is a complete defence to an action for libel."
+    ],
+    "us.common_law": [
+     "In older admiralty practice, a suit against a vessel began when the owner of cargo filed a libel.",
+     "The libel named the ship as defendant and asked that a marshal seize her.",
+     "Modern procedure replaced this maritime pleading with an ordinary complaint."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Defamatory publication and the opening pleading in an old maritime suit are distinct legal concepts."
+   }
+  },
+  {
+   "id": "h-consortium",
+   "term": "consortium",
+   "gold": "homonymy",
+   "senses": {
+    "us.common_law": [
+     "A husband sued for loss of consortium after the crash left his wife paralyzed.",
+     "Marital companionship, affection, and intimacy may be valued by the jury.",
+     "Some states let children recover for the lost consortium of an injured parent."
+    ],
+    "uk.england.common_law": [
+     "A consortium of three construction companies submitted a joint bid for the tunnel.",
+     "Members of the bidding group accepted joint and several responsibility to the authority.",
+     "The consortium agreement stated that it did not create a partnership."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Spousal companionship and an alliance of companies have no common legal content."
+   }
+  },
+  {
+   "id": "h-patent",
+   "term": "patent",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "A patent defect is one that ordinary examination of the premises would reveal.",
+     "Under the usual rule, the purchaser bears the consequence of flaws that anyone could see.",
+     "A patent ambiguity appears on the face of the document itself."
+    ],
+    "us.common_law": [
+     "A patent gives an inventor the right to exclude others from making the claimed device.",
+     "An invention that would have been obvious to a skilled worker cannot be protected.",
+     "Infringement of a patent is judged by comparing the accused product with each claim element."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Being plain to see and holding exclusive rights in an invention are unrelated in present legal usage."
+   }
+  },
+  {
+   "id": "h-negotiation",
+   "term": "negotiation",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "Negotiation is a transfer of an instrument that makes the transferee its holder.",
+     "Paper payable to bearer passes by handing it over, with no signature required.",
+     "If payable to an identified individual, negotiation requires that individual's indorsement."
+    ],
+    "uk.england.common_law": [
+     "An agreement to carry on negotiations in the future is generally too uncertain to enforce.",
+     "Either side may walk away from talks at any time before terms are concluded.",
+     "During negotiation the vendor dropped the asking figure by ten thousand pounds."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Transferring commercial paper and haggling over terms are different concepts without a common core."
+   }
+  },
+  {
+   "id": "h-close",
+   "term": "close",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "Breaking and entering another's close was the classic form of trespass to land.",
+     "The boundary need not be fenced, since the law imagines an invisible enclosure.",
+     "Cattle straying into a neighbour's close exposed their keeper to an action."
+    ],
+    "us.federal.frcp": [
+     "Parties may seek summary judgment until thirty days after the close of discovery.",
+     "Once both sides have rested, the judge may grant judgment as a matter of law.",
+     "Expert reports served after the close of fact discovery were excluded as untimely."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A plot of enclosed land and the end of a litigation stage are unrelated meanings."
+   }
+  },
+  {
+   "id": "h-average",
+   "term": "average",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "General average spreads an extraordinary sacrifice made for common safety among ship and cargo.",
+     "Jettisoning containers to refloat a grounded vessel may oblige every cargo owner to contribute.",
+     "An average adjuster calculates what each party to the voyage must pay."
+    ],
+    "us.common_law": [
+     "Benefits are set at two-thirds of the injured employee's average weekly wage.",
+     "The economist added five years of earnings and divided by five to project future losses.",
+     "Courts reject proof that merely multiplies an average number of customers by an assumed profit."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Sharing a loss at sea is a legal doctrine that has nothing to do with a statistical mean."
+   }
+  },
+  {
+   "id": "h-policy",
+   "term": "policy",
+   "gold": "homonymy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A promise is unenforceable if a strong public policy outweighs the interest in enforcing it.",
+     "Courts may derive that principle from legislation or from the need to protect some aspect of public welfare.",
+     "Forfeiture and the parties' expectations are weighed against the policy said to be offended."
+    ],
+    "uk.england.common_law": [
+     "The policy required the insured to report any theft within thirty days.",
+     "Ambiguous exclusions are read against the insurer that wrote them.",
+     "A marine policy may be avoided if the assured conceals a circumstance affecting the risk."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Societal values that defeat enforcement and a written insurance contract come from distinct words."
+   }
+  },
+  {
+   "id": "h-commission",
+   "term": "commission",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "The estate broker earns commission only if a purchaser introduced by the broker completes.",
+     "A fiduciary who takes a secret percentage from the other side must account for it.",
+     "Commission becomes payable on the event specified in the retainer."
+    ],
+    "us.common_law": [
+     "The state utility commission set the rates that electric companies could collect.",
+     "Judges defer to findings the regulators support with substantial evidence.",
+     "A commissioner may be removed only for cause if the commission is independent."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Payment by percentage and a regulatory body are unrelated referents of the word."
+   }
+  },
+  {
+   "id": "h-condition",
+   "term": "condition",
+   "gold": "homonymy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A condition is an event, not certain to occur, that must happen before performance falls due.",
+     "If financing never comes through, the buyer's duty to close does not arise.",
+     "Courts prefer a reading that avoids treating doubtful language as a condition."
+    ],
+    "us.common_law": [
+     "The defendant remains liable even if a preexisting heart condition made the injury worse.",
+     "A tortfeasor takes the victim as found, including any unusual frailty.",
+     "Her spinal condition had caused no symptoms before the collision."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "An event on which a duty depends and a person's medical state are different concepts."
+   }
+  },
+  {
+   "id": "h-avoidance",
+   "term": "avoidance",
+   "gold": "homonymy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "Avoidance ends the legal relations created by a voidable agreement.",
+     "A victim of deceit may lose that power by affirming the bargain after learning the truth.",
+     "Following avoidance, each side is generally entitled to restitution of benefits conferred."
+    ],
+    "uk.england.common_law": [
+     "Tax avoidance arranges affairs lawfully, whereas evasion depends on concealment or dishonesty.",
+     "Courts read revenue statutes purposively and may disregard steps inserted only to escape liability.",
+     "An avoidance scheme without commercial substance may be caught by the general anti-abuse rule."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Setting aside a voidable bargain and minimising tax liability are separate legal ideas."
+   }
+  },
+  {
+   "id": "h-truck",
+   "term": "truck",
+   "gold": "homonymy",
+   "senses": {
+    "uk.england.common_law": [
+     "The truck system paid labourers in vouchers redeemable only at the employer's own shop.",
+     "Legislation long required that manual workers receive their wages in coin.",
+     "Deductions for bad workmanship were once restricted by laws against truck."
+    ],
+    "us.ucc": [
+     "The dealer sold a used truck without disclaiming its implied promises of quality.",
+     "Repeated engine failures substantially impaired the vehicle's value to the hauler.",
+     "A lender perfects its rights in the company's truck by noting its lien on the certificate."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Payment of wages in kind and a motor vehicle are etymologically and legally distinct."
+   }
+  },
+  {
+   "id": "h-stock",
+   "term": "stock",
+   "gold": "homonymy",
+   "senses": {
+    "us.common_law": [
+     "Holders of common stock vote for directors and share in dividends when declared.",
+     "A closely held company may restrict transfers of its shares to outsiders.",
+     "Preferred stock usually ranks ahead of ordinary equity on liquidation."
+    ],
+    "uk.england.common_law": [
+     "The farmer was liable when his stock broke through the hedge and trampled the wheat.",
+     "Cattle and sheep grazing on the common must not exceed the permitted number.",
+     "Grazing rights entitled the tenant to keep stock on the upper moor all summer."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Corporate shares and grazing animals are unrelated as legal subjects despite the shared term."
+   }
+  },
+  {
+   "id": "h-seal",
+   "term": "seal",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "The court may order that an unredacted filing be kept under seal.",
+     "Social security numbers and the names of children should be redacted before papers are filed publicly.",
+     "Someone who wants a seal on discovery exhibits must show good cause for secrecy."
+    ],
+    "us.ucc": [
+     "The importer agreed to buy two hundred coats trimmed with seal fur.",
+     "A later ban on trade in marine mammal pelts made the promised shipment unlawful.",
+     "Skins described as seal turned out to be dyed rabbit, so the furrier rejected them."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Restricting access to court papers and an animal valued for its pelt are separate words with one spelling."
+   }
+  },
+  {
+   "id": "h-mold",
+   "term": "mold",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "The buyer paid in advance for a custom steel mold used to cast plastic housings.",
+     "Because the tooling was cracked, every molded part fell outside the agreed tolerances.",
+     "Specially manufactured items such as an engraved mold may be hard to resell to others."
+    ],
+    "us.common_law": [
+     "Tenants blamed their asthma on toxic mold growing behind the bathroom wall.",
+     "A landlord told of persistent leaks must act before spores spread through the apartment.",
+     "Causation often turns on air samples showing which species of mold was present."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A hollow form for shaping parts and a fungus in damp buildings are true homonyms."
+   }
+  },
+  {
+   "id": "h-racket",
+   "term": "racket",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "The sporting goods store ordered sixty graphite tennis rackets for the summer season.",
+     "Each racket snapped at the throat during normal play, which showed it was not merchantable.",
+     "Frames strung at the wrong tension did not match the sample displayed at the trade show."
+    ],
+    "us.common_law": [
+     "The gang ran a protection racket that extorted weekly payments from shopkeepers.",
+     "Prosecutors had to prove a pattern of related crimes tied to an ongoing enterprise.",
+     "Businesses injured by an illegal gambling racket may sue for treble recovery under federal statute."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Sports equipment and an organised criminal scheme are unrelated meanings of one spelling."
+   }
+  },
+  {
+   "id": "h-yard",
+   "term": "yard",
+   "gold": "homonymy",
+   "senses": {
+    "us.ucc": [
+     "The mill quoted wool cloth at nine dollars per yard, shipped in uncut rolls.",
+     "Rolls measured two feet short, so the tailor deducted the missing length from the invoice.",
+     "Selling fabric by the yard leaves the quantity uncertain until the bolts are measured."
+    ],
+    "us.common_law": [
+     "Officers needed a warrant to bring a drug-sniffing dog into the fenced yard.",
+     "Ground immediately surrounding a home shares the constitutional protection given to the house.",
+     "A child wandered into the neighbor's back yard and fell into an unguarded pool."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A measure of cloth and the grounds around a house have separate origins and separate legal significance."
+   }
+  },
+  {
+   "id": "h-toll",
+   "term": "toll",
+   "gold": "homonymy",
+   "senses": {
+    "us.federal.frcp": [
+     "Filing a class action may toll the limitations period for absent members until certification is denied.",
+     "Certain early challenges to the pleading postpone the defendant's time to answer.",
+     "A pending request for reconsideration can toll the time for seeking review."
+    ],
+    "us.common_law": [
+     "The turnpike authority collects a toll from every vehicle that crosses the bridge.",
+     "Drivers who evade payment at the plaza receive a civil penalty by mail.",
+     "A private bridge company needed a public franchise before it could lawfully demand a toll."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Suspending a time limit and paying to use a road are different concepts under one spelling."
+   }
+  },
+  {
+   "id": "p-accretion",
+   "term": "accretion",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Accretion passes the share of an heir who renounces to those who would have inherited in that heir's absence.",
+     "When a joint legacy lapses, the remaining legatee takes the vacant portion by accretion.",
+     "Co-legatees named separately for distinct shares do not absorb one another's failed gifts."
+    ],
+    "us.common_law": [
+     "Land formed by accretion belongs to the owner of the adjoining shore.",
+     "The process must be gradual and imperceptible, unlike a sudden shift of the channel.",
+     "A riparian boundary moves with the slow buildup of soil along the stream."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both senses involve automatic growth of what one already holds, but one concerns inheritance shares and the other soil."
+   }
+  },
+  {
+   "id": "p-tutor",
+   "term": "tutor",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A tutor administers the property of a child who is not under parental authority.",
+     "On the death of one parent, tutorship ordinarily belongs of right to the survivor.",
+     "Court approval is needed before the child's immovable property is sold by the tutor."
+    ],
+    "uk.england.common_law": [
+     "A university tutor may be liable for careless academic advice that a student foreseeably relies on.",
+     "The parents hired a private teacher to prepare their son for his examinations.",
+     "Whether a tutor is an employee depends on control, personal work, and mutuality of obligation."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Guardianship of a child and instruction of a pupil share the idea of oversight of the young, though the legal roles differ."
+   }
+  },
+  {
+   "id": "p-curator",
+   "term": "curator",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A curator is appointed to care for an interdict or to manage that individual's affairs.",
+     "Reports on the interdict's welfare and finances must be filed periodically.",
+     "The curator must act prudently and consider the interdict's own wishes where possible."
+    ],
+    "us.common_law": [
+     "The museum's curator owed the institution loyalty when acquiring paintings for its collection.",
+     "Selling donated works without board approval violated the custodian's duties to the gallery."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Each usage names a caretaker with custodial duties, once for a vulnerable adult and once for a collection."
+   }
+  },
+  {
+   "id": "p-fruits",
+   "term": "fruits",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Natural fruits are produced by the earth or by animals, while civil fruits include rents.",
+     "A usufructuary may keep the yield of the thing without diminishing its substance.",
+     "Trees are not ordinarily fruits, because cutting them consumes the property itself."
+    ],
+    "us.common_law": [
+     "Officers may search a suspect's car for the fruits of a robbery.",
+     "Evidence discovered by exploiting an unlawful arrest is generally excluded as tainted.",
+     "Stolen cash and jewelry are fruits of the crime and can be seized under a warrant."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both uses denote what something yields, literal produce in one setting and gains from wrongdoing in the other."
+   }
+  },
+  {
+   "id": "p-imputation",
+   "term": "imputation",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A debtor who owes several debts may direct the imputation of a payment to one of them.",
+     "Without a stated choice, the law generally applies the money to a debt already due.",
+     "Imputation to principal before accrued charges requires the creditor's agreement."
+    ],
+    "us.common_law": [
+     "Knowledge acquired by an employee within the scope of work is imputed to the corporation.",
+     "Imputation of a driver's carelessness to a passenger is rare outside a joint enterprise.",
+     "One lawyer's conflict may disqualify the entire office, because confidences are presumed to be shared."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "The shared notion is attribution, applied to money credited to a debt or to knowledge ascribed to a principal."
+   }
+  },
+  {
+   "id": "p-nullity",
+   "term": "nullity",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Absolute nullity strikes a contract that violates a rule of public order and cannot be cured by confirmation.",
+     "A relatively null agreement may be confirmed by the party whom the rule protects.",
+     "Relative nullity must usually be raised by action within five years."
+    ],
+    "uk.england.common_law": [
+     "A petition for nullity asks the court to declare that a marriage was void or to annul it.",
+     "Refusal to consummate can render a marriage voidable at the instance of either spouse.",
+     "Unlike divorce, nullity looks to a defect present when the ceremony took place."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Legal invalidity underlies both, but the doctrines, grounds, and consequences differ for contracts and marriages."
+   }
+  },
+  {
+   "id": "p-dissolution",
+   "term": "dissolution",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "On nonperformance, the obligee may seek judicial dissolution of the contract and recover losses.",
+     "A slight or insignificant failure will not justify undoing the entire agreement.",
+     "Following dissolution, the parties are restored as far as possible to their earlier situation."
+    ],
+    "us.common_law": [
+     "Shareholders voted for dissolution, and the directors began winding up the company.",
+     "Creditors must be paid from corporate assets before anything goes to investors.",
+     "Deadlock among directors may justify involuntary dissolution by a court."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Each denotes legally ending a relationship, though undoing a contract and terminating a company work differently."
+   }
+  },
+  {
+   "id": "p-eviction",
+   "term": "eviction",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A buyer suffers eviction when a third person's superior right deprives him of the thing bought.",
+     "The vendor answers for claims to the property that already existed at the time of sale.",
+     "Even partial eviction may entitle the purchaser to rescind if the lost portion was essential."
+    ],
+    "us.common_law": [
+     "A landlord must obtain a court order before eviction of a residential tenant.",
+     "Changing the locks while rent is disputed exposes the lessor to statutory penalties.",
+     "Constructive eviction occurs when intolerable conditions force the occupant to leave."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Being ousted from property is the common core, but one protects purchasers and the other governs landlords and tenants."
+   }
+  },
+  {
+   "id": "p-onerous",
+   "term": "onerous",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A contract is onerous when each party obtains an advantage in exchange for an undertaking.",
+     "Sales and exchanges fall on this side of the line, whereas pure donations do not.",
+     "A gift burdened with heavy obligations may be treated in part as an onerous transaction."
+    ],
+    "uk.england.common_law": [
+     "The more onerous a printed clause, the more must be done to draw it to the customer's attention.",
+     "An unusually harsh ticket condition may fail if hidden on the back.",
+     "A liquidator may disclaim onerous property that would drain the insolvent estate."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both rest on the idea of burden, neutral reciprocity in the civil classification and oppressive weight in the English usage."
+   }
+  },
+  {
+   "id": "p-force-majeure",
+   "term": "force majeure",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Force majeure is commonly equated with a fortuitous event that the obligor could not reasonably have foreseen.",
+     "Performance rendered impossible by such an occurrence is excused by operation of law.",
+     "An obligor already in default when force majeure strikes may remain liable for nonperformance."
+    ],
+    "uk.england.common_law": [
+     "English law has no general doctrine of force majeure, so relief depends on the clause agreed.",
+     "Whether a strike or epidemic qualifies turns on the wording and its causal effect.",
+     "The party invoking a force majeure clause must usually show reasonable steps to avoid the event."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Uncontrollable events link the two, but one is a rule of law and the other a creature of contractual drafting."
+   }
+  },
+  {
+   "id": "p-adoption",
+   "term": "adoption",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Adoption makes the child the legal offspring of the adopting parent for purposes of filiation.",
+     "Inheritance rights then run between the child and the new family.",
+     "An adult may be adopted by authentic act if the required consents are given."
+    ],
+    "us.common_law": [
+     "A corporation becomes bound by its promoter's preincorporation deal through adoption after it is formed.",
+     "Accepting the benefits with knowledge of the terms may show implied adoption.",
+     "Until the new company makes the arrangement its own, the promoter usually remains personally liable."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Taking something as one's own explains both uses, with parenthood as the prime sense and corporate assumption as an extension."
+   }
+  },
+  {
+   "id": "p-emancipation",
+   "term": "emancipation",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Emancipation confers on a minor some or all of the effects of majority.",
+     "Marriage gives a young person full legal independence from parental authority.",
+     "Limited emancipation by authentic act covers only the juridical acts it specifies."
+    ],
+    "us.common_law": [
+     "Emancipation ended slavery and gave formerly enslaved people the legal status of free persons.",
+     "Constitutional amendments secured freedom, citizenship, and formal equality after the Civil War.",
+     "Courts later considered whether marriages formed in bondage became valid upon emancipation."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Release from another's control is common to both, although a child's early majority and the end of slavery are different institutions."
+   }
+  },
+  {
+   "id": "p-consent",
+   "term": "consent",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Consent to a contract may be vitiated by error, fraud, or duress.",
+     "Formation requires that the parties' wills meet through offer and acceptance.",
+     "A vice of consent makes the agreement relatively null, not void from the outset."
+    ],
+    "us.common_law": [
+     "Consent is a defense to battery when the plaintiff willingly submitted to the contact.",
+     "A boxer accepts the ordinary blows of the ring but not a concealed weapon.",
+     "A physician must disclose significant risks so that the patient's consent is informed."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Voluntary assent is central to both, but one forms a bargain while the other excuses an intentional tort."
+   }
+  },
+  {
+   "id": "p-degree",
+   "term": "degree",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "The nearness of kinship is counted in degrees, each generation making one.",
+     "Two siblings are related in the second degree, through their shared parent.",
+     "Within the same class, a relative closer to the deceased excludes one farther removed."
+    ],
+    "us.common_law": [
+     "Murder in the first degree typically requires premeditation or a listed felony.",
+     "Legislatures grade homicide by culpability, so that harsher punishment follows greater blame.",
+     "The jury may convict of a lesser degree of assault if intent to maim is doubtful."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both measure position on a graded scale, applied to distance of kinship or to seriousness of crime."
+   }
+  },
+  {
+   "id": "p-equity",
+   "term": "equity",
+   "gold": "polysemy",
+   "senses": {
+    "uk.england.common_law": [
+     "Equity developed in the Court of Chancery to soften the rigour of the common law.",
+     "Those who seek discretionary remedies must come with clean hands.",
+     "Where the two systems conflict, the rules of equity prevail."
+    ],
+    "us.common_law": [
+     "The homeowners had built up equity in the house by paying down their loan.",
+     "Foreclosure sale surplus goes to the borrower once senior debts are satisfied.",
+     "Rising values gave the family enough equity to refinance."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "The property owner's residual value grew historically from chancery's equity of redemption, so the senses are linked but distinct."
+   }
+  },
+  {
+   "id": "p-discovery",
+   "term": "discovery",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "Discovery extends to nonprivileged matter relevant to a claim or defense and proportional to the case.",
+     "Parties must confer early and propose a plan for exchanging information.",
+     "Interrogatories and document requests let each side learn what the other knows before trial."
+    ],
+    "us.common_law": [
+     "Under the discovery rule, limitations run from when the patient should have known of the injury.",
+     "A sponge left after surgery may stay hidden for years without the claim expiring.",
+     "Discovery of the harm starts the clock even if its full extent is still unknown."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Learning previously unknown facts connects both, but one is a procedural exchange and the other an accrual rule."
+   }
+  },
+  {
+   "id": "p-complaint",
+   "term": "complaint",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "A complaint must contain a short and plain statement showing entitlement to relief.",
+     "Conclusory allegations without factual support will not survive a request to dismiss.",
+     "The plaintiff files the complaint first and then arranges for service on each defendant."
+    ],
+    "uk.england.common_law": [
+     "A client dissatisfied with a solicitor should first use the firm's internal complaints procedure.",
+     "The ombudsman may investigate a complaint once the business has issued its final response.",
+     "An aggrieved consumer can seek redress without starting court proceedings."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both voice a grievance to an authority, but only one is a pleading that begins a lawsuit."
+   }
+  },
+  {
+   "id": "p-answer",
+   "term": "answer",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "An answer must admit or deny each allegation and state any affirmative defenses.",
+     "Averments left undenied, other than the amount of loss, are treated as admitted.",
+     "A defendant normally has twenty-one days after service to file an answer."
+    ],
+    "us.federal.fre": [
+     "The judge may strike an answer that goes beyond the question put on cross-examination.",
+     "Counsel should object before the response is given if the question is improper.",
+     "A question that suggests its own answer is usually disallowed on direct."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.federal.fre"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Each is a reply, but one is a formal pleading and the other a spoken response on the stand."
+   }
+  },
+  {
+   "id": "p-class",
+   "term": "class",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "A class may be certified only if its members are too numerous for practicable joinder.",
+     "The representative's claims must be typical of those advanced for the absent members.",
+     "Notice to a class seeking money must tell members how to opt out."
+    ],
+    "uk.england.common_law": [
+     "Rights attached to a class of shares cannot be varied without the statutory level of consent.",
+     "Preference shareholders voted separately because the proposal affected them differently."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both describe a group defined by shared characteristics, once for litigation and once for company shareholding."
+   }
+  },
+  {
+   "id": "p-stipulation",
+   "term": "stipulation",
+   "gold": "polysemy",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A stipulation for the benefit of a third person gives that beneficiary a direct right to performance.",
+     "The promisor may raise against the outsider any defenses arising from the contract itself.",
+     "Once the beneficiary has shown an intent to accept, the stipulation cannot be revoked without consent."
+    ],
+    "us.federal.frcp": [
+     "The parties may dismiss an action by a stipulation signed by everyone who has appeared.",
+     "Opposing counsel can agree to extend a discovery deadline without troubling the judge.",
+     "A stipulation that would interfere with the trial date needs court approval."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Agreement on a binding term connects the two, although one creates third-party rights and the other manages litigation."
+   }
+  },
+  {
+   "id": "p-assurance",
+   "term": "assurance",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A party with reasonable grounds for insecurity may demand adequate assurance of due performance.",
+     "Failure to provide it within a reasonable time may be treated as a repudiation.",
+     "What counts as assurance depends on the obligor's reputation and the reasons for doubt."
+    ],
+    "uk.england.common_law": [
+     "Life assurance pays a sum on an event that is certain to happen, though its timing is not.",
+     "The proposer must have an insurable interest in the life covered when the policy is taken out.",
+     "An assurance company may refuse the claim if the insured lied about smoking."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both provide security about the future, one by reaffirming a promise and the other by paying on death."
+   }
+  },
+  {
+   "id": "p-merger",
+   "term": "merger",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A merger clause states that the writing contains the parties' entire agreement.",
+     "Earlier understandings are superseded because the final document absorbs them.",
+     "Such merger language is strong but not always conclusive evidence of complete integration."
+    ],
+    "us.common_law": [
+     "In a statutory merger, one corporation absorbs another and succeeds to its liabilities.",
+     "Dissenting shareholders may ask a court to appraise the fair value of their stock.",
+     "Directors must inform themselves of all significant facts before recommending a merger."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Absorption of one thing by another is common to prior promises and to companies, but the legal effects are distinct."
+   }
+  },
+  {
+   "id": "p-accord",
+   "term": "accord",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "An accord is an agreement to accept a different performance in satisfaction of an existing duty.",
+     "Until the substitute is rendered, the original claim is suspended but not ended.",
+     "If the debtor fails to perform the accord, the creditor may enforce either duty."
+    ],
+    "us.common_law": [
+     "The president joined the climate accord by executive action, without seeking Senate approval.",
+     "Whether a political commitment among nations binds domestic courts depends on implementing legislation.",
+     "A peace accord between governments seldom gives private individuals enforceable rights."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Agreement is the shared idea, but one settles a private debt and the other expresses diplomatic commitments."
+   }
+  },
+  {
+   "id": "p-beneficiary",
+   "term": "beneficiary",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "An intended beneficiary may enforce a promise made between two other parties.",
+     "Someone who gains only incidentally from the bargain acquires no right of action.",
+     "A creditor to whom the promisee owes money can be the beneficiary of a promise to pay it."
+    ],
+    "us.ucc": [
+     "The beneficiary of a credit is paid when it presents documents that comply on their face.",
+     "The issuer's undertaking stands apart from any dispute over the underlying sale.",
+     "A beneficiary impliedly promises the issuer that its demand involves no forgery."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Each is a nonparty recipient of a promised benefit, but credit law gives the term a narrower documentary meaning."
+   }
+  },
+  {
+   "id": "p-cure",
+   "term": "cure",
+   "gold": "polysemy",
+   "senses": {
+    "us.ucc": [
+     "A seller may cure an improper shipment if time for performance has not yet expired.",
+     "Notice of the intention to cure must reach the buyer seasonably.",
+     "Replacing defective units within the agreed period defeats the buyer's rejection."
+    ],
+    "us.common_law": [
+     "An injured seaman is owed maintenance and cure until reaching maximum medical recovery.",
+     "The shipowner must pay for treatment regardless of who was to blame for the illness."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Remedying a defect in goods is an extension of the restorative idea found in medical treatment for sailors."
+   }
+  },
+  {
+   "id": "p-perfection",
+   "term": "perfection",
+   "gold": "polysemy",
+   "senses": {
+    "us.ucc": [
+     "Perfection usually requires both attachment of the security interest and a filed financing statement.",
+     "An unperfected creditor generally loses to a later lender who files first.",
+     "Taking possession of tangible collateral is another route to perfection."
+    ],
+    "us.common_law": [
+     "Perfection of an appeal requires timely filing of the notice and the record.",
+     "Missing the deadline ordinarily deprives the reviewing court of power to hear the matter.",
+     "The appellant's cost bond was once an essential step in perfecting review."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both mean completing the formalities that give full legal effect, for security interests in one case and appeals in the other."
+   }
+  },
+  {
+   "id": "p-identification",
+   "term": "identification",
+   "gold": "polysemy",
+   "senses": {
+    "us.ucc": [
+     "Identification gives the buyer a special property in goods the contract refers to.",
+     "It can occur when the seller ships, marks, or otherwise designates particular items.",
+     "The buyer may insure existing goods from the moment of identification."
+    ],
+    "us.federal.fre": [
+     "An earlier identification of the suspect is not hearsay if the declarant testifies and can be questioned.",
+     "A caller's voice may be recognized by anyone who has heard it before.",
+     "The victim's identification of the robber at the lineup was admitted for its truth."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.federal.fre"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Singling out a particular thing or individual is common to both, but the functions and consequences diverge."
+   }
+  },
+  {
+   "id": "p-nonconforming",
+   "term": "nonconforming",
+   "gold": "polysemy",
+   "senses": {
+    "us.ucc": [
+     "Payment before inspection does not amount to acceptance of nonconforming goods.",
+     "A buyer may refuse the whole if the shipment fails in any respect to match the contract.",
+     "Goods shipped as an accommodation are nonconforming but do not operate as acceptance."
+    ],
+    "us.common_law": [
+     "A nonconforming use may continue if it was lawful before the zoning ordinance took effect.",
+     "Neighbors objected when the old gas station expanded its operations in a residential district.",
+     "Once abandoned, a nonconforming use cannot ordinarily be resumed."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Failure to match a governing standard unites them, one set by contract and the other by zoning law."
+   }
+  },
+  {
+   "id": "p-brief",
+   "term": "brief",
+   "gold": "polysemy",
+   "senses": {
+    "uk.england.common_law": [
+     "A barrister receives a brief containing the papers and instructions for the hearing.",
+     "The cab-rank rule limits an advocate's freedom to turn work away.",
+     "Returning a brief shortly before trial can leave the lay client badly exposed."
+    ],
+    "us.common_law": [
+     "The appellant's brief must identify the errors and cite supporting authority.",
+     "Arguments not raised in the opening papers are usually treated as forfeited.",
+     "A nonparty may file an amicus brief with leave of the court."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both are written case papers, but one instructs an advocate and the other argues to the court."
+   }
+  },
+  {
+   "id": "p-authentication",
+   "term": "authentication",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "Authentication requires evidence sufficient to support a finding that the item is what its proponent claims.",
+     "Certified public records need no outside testimony to prove that they are genuine.",
+     "Distinctive contents and circumstances can support authentication of an email."
+    ],
+    "us.ucc": [
+     "A debtor's authentication of a security agreement may be made by signing or by electronic symbol.",
+     "The record must describe the collateral and show that the debtor adopted it.",
+     "Authentication demands a present intent to be associated with the record."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Tying a document to its source is shared, but one is proof of genuineness and the other an act of signing."
+   }
+  },
+  {
+   "id": "p-custody",
+   "term": "custody",
+   "gold": "polysemy",
+   "senses": {
+    "us.common_law": [
+     "Custody is awarded according to the best interests of the child.",
+     "Parents may share decision-making even when the children live mostly with one of them.",
+     "A significant change in circumstances is needed to modify a custody order."
+    ],
+    "us.federal.fre": [
+     "A break in the chain of custody usually goes to weight and not admissibility.",
+     "The technician logged each transfer of the blood sample from collection to testing.",
+     "Proof of continuous police custody helps show that the drugs were not altered."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "us.federal.fre"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Control and safekeeping connect the uses, though raising a child is distinct from handling physical evidence."
+   }
+  },
+  {
+   "id": "p-opinion",
+   "term": "opinion",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "A lay opinion must be based on the speaker's own perception and help the factfinder.",
+     "Specialists may draw inferences from reliable methods applied to sufficient data.",
+     "An opinion is not objectionable merely because it embraces an ultimate issue."
+    ],
+    "us.common_law": [
+     "The majority opinion explains the court's reasoning and binds lower courts within the hierarchy.",
+     "A justice who agrees only with the result may write a separate concurrence.",
+     "Unpublished opinions often have limited value as precedent."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both express a considered view, but one is evidence from a testifier and the other an authoritative judicial explanation."
+   }
+  },
+  {
+   "id": "p-prejudice",
+   "term": "prejudice",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "A limiting instruction can reduce the prejudice caused by proof admitted for only one purpose.",
+     "Gruesome photographs can tempt jurors to decide on emotion alone.",
+     "Not all prejudice counts, since every damaging fact hurts the side it is offered against."
+    ],
+    "us.federal.frcp": [
+     "A dismissal with prejudice prevents the plaintiff from suing again on the same claim.",
+     "A first voluntary dismissal ordinarily leaves the claimant free to refile.",
+     "Unless the order says otherwise, failure to prosecute leads to dismissal with prejudice."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Detriment to a litigant is the common thread, but improper influence on jurors differs from the claim-ending effect of a dismissal."
+   }
+  },
+  {
+   "id": "p-examination",
+   "term": "examination",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "Cross-examination should stay within the subject of the direct testimony and matters of credibility.",
+     "The judge controls the order of questioning so as to protect people from harassment.",
+     "During direct examination, counsel may use leading questions with a hostile individual."
+    ],
+    "us.federal.frcp": [
+     "The court may order a physical examination of a party whose bodily state is in controversy.",
+     "Good cause must be shown before anyone is compelled to visit the defendant's doctor.",
+     "The report of a mental examination must set out the examiner's findings and test results."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.federal.frcp"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Systematic inquiry underlies both, whether by questioning in court or by a clinician's assessment."
+   }
+  },
+  {
+   "id": "p-deed",
+   "term": "deed",
+   "gold": "polysemy",
+   "senses": {
+    "us.common_law": [
+     "A deed transfers real estate when signed by the grantor and delivered with present intent.",
+     "Recording protects the purchaser against later claimants, but is not needed between the parties.",
+     "A quitclaim deed passes only whatever rights the grantor happens to have."
+    ],
+    "uk.england.common_law": [
+     "A deed must make clear on its face that it is intended to take effect as one.",
+     "An individual's signature on such a document needs an attesting witness.",
+     "Promises made by deed are enforceable even when gratuitous."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.common_law",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "The American use is typically a land conveyance, a narrower application of the formal document recognised in England."
+   }
+  },
+  {
+   "id": "p-severance",
+   "term": "severance",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "Severance of a claim creates an independent action that ends in its own judgment.",
+     "Misjoined parties may be dropped without dismissing the entire lawsuit.",
+     "Before transferring part of a dispute, the judge may order severance on just terms."
+    ],
+    "us.common_law": [
+     "The laid-off manager received severance equal to six months of salary.",
+     "Employers often condition the exit payment on a promise not to sue.",
+     "Unless a contract or plan provides for it, severance is generally discretionary."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Separation from a larger whole explains both, but one splits litigation and the other compensates the end of employment."
+   }
+  },
+  {
+   "id": "p-leave",
+   "term": "leave",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.frcp": [
+     "Courts should freely give leave to amend a pleading when justice so requires.",
+     "Undue delay or futility may justify refusing the change.",
+     "A party needs leave to take more than ten depositions without agreement."
+    ],
+    "uk.england.common_law": [
+     "An employee continues to accrue annual leave during long-term sickness.",
+     "Dismissing a worker for taking time off to care for a newborn is automatically unfair.",
+     "Untaken leave must be paid for when the employment ends."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Authorised absence from work grew out of the general idea of permission, which remains the procedural meaning."
+   }
+  },
+  {
+   "id": "p-abatement",
+   "term": "abatement",
+   "gold": "polysemy",
+   "senses": {
+    "uk.england.common_law": [
+     "Abatement reduces legacies when the estate cannot satisfy every gift in full.",
+     "General gifts bear the shortfall before specific items are touched.",
+     "Unless the testator shows a contrary wish, pecuniary legacies suffer abatement rateably."
+    ],
+    "us.common_law": [
+     "A neighbor may use self-help for the abatement of a nuisance after giving notice.",
+     "The judge ordered the factory to end the noxious fumes within sixty days.",
+     "The city recovered its abatement costs by placing a lien on the derelict lot."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Diminishing or ending something is the shared core, applied to testamentary gifts or to harmful conditions on land."
+   }
+  },
+  {
+   "id": "p-arrest",
+   "term": "arrest",
+   "gold": "polysemy",
+   "senses": {
+    "uk.england.common_law": [
+     "A claimant may secure a maritime claim by the arrest of the ship in port.",
+     "The vessel is freed once her owners put up satisfactory security.",
+     "Wrongful arrest of a vessel sounds in damages only on proof of bad faith or gross negligence."
+    ],
+    "us.common_law": [
+     "An arrest without a warrant requires probable cause to believe a crime was committed.",
+     "The suspect was handcuffed, placed in the cruiser, and taken to the station.",
+     "Warnings must precede questioning of someone held under arrest."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Taking control under legal authority links them, but one secures a ship as property and the other deprives a person of liberty."
+   }
+  },
+  {
+   "id": "p-statement",
+   "term": "statement",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "A statement includes nonverbal conduct if the individual intended it as an assertion.",
+     "Words offered only to show their effect on the listener are not barred as hearsay.",
+     "An opposing party's own statement may be admitted against that party."
+    ],
+    "us.ucc": [
+     "A customer must examine the bank statement promptly and report unauthorized payments.",
+     "Delay beyond one year generally precludes recovery for a forged signature.",
+     "The statement should describe paid items well enough for the customer to recognize them."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Both convey information, but an assertion by a declarant is broader than a bank's periodic account report."
+   }
+  },
+  {
+   "id": "p-salvage",
+   "term": "salvage",
+   "gold": "polysemy",
+   "senses": {
+    "uk.england.common_law": [
+     "Salvage is a reward earned by volunteers who save maritime property from danger.",
+     "Without some useful result, the rescuers normally receive nothing for their efforts.",
+     "The amount of a salvage award reflects the peril, the skill shown, and the value preserved."
+    ],
+    "us.ucc": [
+     "When a buyer repudiates midway, the maker may stop work and resell the parts for salvage value.",
+     "Commercial judgment decides whether finishing the machines would reduce the overall loss.",
+     "Salvage of rightfully rejected perishables may be required if the seller gives no instructions."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Rescuing value from loss is common to both, though one rewards rescuers at sea and the other mitigates a failed sale."
+   }
+  },
+  {
+   "id": "p-inspection",
+   "term": "inspection",
+   "gold": "polysemy",
+   "senses": {
+    "us.ucc": [
+     "The buyer has a right to inspection of the goods before paying or accepting.",
+     "Testing costs fall on the purchaser but may be recovered if the shipment does not conform.",
+     "Paying cash on arrival usually means paying before inspection has been possible."
+    ],
+    "us.federal.frcp": [
+     "A party may seek entry onto land for inspection, measuring, or sampling.",
+     "The responding side must make requested papers available or state its objections.",
+     "Inspection of source code took place on a secure computer at counsel's office."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Looking something over is the common act, but one checks contractual quality and the other gathers evidence."
+   }
+  },
+  {
+   "id": "p-restraint",
+   "term": "restraint",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A promise is in restraint of trade if it limits competition or a promisor's gainful occupation.",
+     "A noncompete must be no broader than needed to protect a legitimate business concern.",
+     "An ancillary restraint may stand where a naked one would fall."
+    ],
+    "us.common_law": [
+     "False imprisonment requires intentional restraint of another within fixed boundaries.",
+     "Locking a customer in the stockroom without justification supports a claim, even if no one was hurt."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Limiting freedom connects both, once commercially by promise and once physically by confinement."
+   }
+  },
+  {
+   "id": "p-ratification",
+   "term": "ratification",
+   "gold": "polysemy",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A former child who affirms a youthful bargain after reaching majority is bound by ratification.",
+     "Keeping and using the car long after turning eighteen may show an intent to be bound.",
+     "Ratification ends the power to disaffirm what had been a voidable promise."
+    ],
+    "us.common_law": [
+     "Ratification of a treaty follows the Senate's advice and consent by a two-thirds vote.",
+     "Three-fourths of the states must approve a constitutional amendment before it takes effect.",
+     "The state convention debated ratification for a month before voting narrowly in favor."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Subsequent approval gives effect in each setting, but private affirmation differs from a sovereign constitutional act."
+   }
+  },
+  {
+   "id": "p-sequestration",
+   "term": "sequestration",
+   "gold": "polysemy",
+   "senses": {
+    "us.federal.fre": [
+     "Sequestration keeps prospective testifiers from hearing one another's accounts in the courtroom.",
+     "A party's designated corporate representative may stay throughout the trial.",
+     "Violating a sequestration order can lead to exclusion of the testimony or a cautionary instruction."
+    ],
+    "us.louisiana.civil_code": [
+     "Conventional sequestration places a disputed thing with a neutral keeper until the controversy ends.",
+     "The depositary then hands the property to whoever is found entitled to it.",
+     "Judicial sequestration takes place by order of the court while litigation over the thing is pending."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "us.louisiana.civil_code"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "accept",
+    "rationale": "Holding something apart to protect the outcome is shared, but one isolates people and the other secures property."
+   }
+  },
+  {
+   "id": "u-legacy",
+   "term": "legacy",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A legacy may be particular, general, or universal, depending on what the testament gives.",
+     "If the chosen recipient dies before the testator, the gift ordinarily lapses.",
+     "A particular legacy of a named painting fails if it no longer belongs to the deceased at death."
+    ],
+    "uk.england.common_law": [
+     "The testatrix left a pecuniary legacy of five thousand pounds to her gardener.",
+     "Gifts under a will are paid only after debts and funeral expenses have been met.",
+     "A specific legacy is adeemed when the item was sold during the testator's lifetime."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Lawyers in both systems use the word for a gift made by testament, whatever their detailed classifications."
+   }
+  },
+  {
+   "id": "u-compromise",
+   "term": "compromise",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A compromise settles a dispute or uncertainty through mutual concessions.",
+     "It must be in writing or recited in open court so that it can be transcribed.",
+     "Once concluded, a compromise prevents the parties from relitigating the matters it resolved."
+    ],
+    "uk.england.common_law": [
+     "Giving up a doubtful claim honestly made is good value for a compromise.",
+     "A settlement reached at the court door binds both sides even if one later regrets it.",
+     "The dispute ended in a compromise recorded in a consent order."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both frameworks mean an agreement in which parties settle a contested claim by giving ground."
+   }
+  },
+  {
+   "id": "u-surety",
+   "term": "surety",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A surety binds himself to a creditor to fulfill another's obligation if that other fails to do so.",
+     "Such an undertaking is never presumed and must be put in writing.",
+     "After paying the creditor, the surety may seek reimbursement from the principal debtor."
+    ],
+    "us.common_law": [
+     "The bank insisted on a surety who would pay if the builder could not.",
+     "Altering the main debt without the guarantor's approval may end secondary liability.",
+     "A surety who performs steps into the creditor's shoes to recover from the borrower."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Each side describes someone who answers for the debt of another and then has recourse against the debtor."
+   }
+  },
+  {
+   "id": "u-donation",
+   "term": "donation",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A donation inter vivos is a present and irrevocable gift of a thing to a donee who accepts it.",
+     "As a rule, the gift must be made by authentic act.",
+     "Ingratitude of the donee is one ground for revoking a donation."
+    ],
+    "us.common_law": [
+     "The alumnus made a donation of rare books to the college and asked for nothing in return.",
+     "Donative intent, transfer, and receipt by the donee complete a lifetime gift.",
+     "A promised donation is generally unenforceable unless the charity relied on it or statute provides otherwise."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A gratuitous transfer is meant on both sides, although the formalities for making one differ."
+   }
+  },
+  {
+   "id": "u-subrogation",
+   "term": "subrogation",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Subrogation substitutes one person to the rights of another, either by agreement or by law.",
+     "Someone who pays a debt owed with others may take over the creditor's claim against them.",
+     "The original creditor paid only in part keeps preference over a claimant through partial subrogation."
+    ],
+    "uk.england.common_law": [
+     "By subrogation, an insurer who has indemnified the policyholder may pursue the wrongdoer in that person's name.",
+     "A lender whose money discharged a secured loan may be treated as holding the old security.",
+     "Recovery through subrogation cannot exceed what the insurer actually paid out."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Taking over another's rights after paying is the meaning in both systems."
+   }
+  },
+  {
+   "id": "u-indemnity",
+   "term": "indemnity",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "An indemnity clause obliges one party to hold the other harmless from specified losses.",
+     "The person only technically liable may recover the whole loss from the one actually at fault.",
+     "Indemnity generally becomes due when the claimant has paid or been cast in judgment."
+    ],
+    "uk.england.common_law": [
+     "Under the share purchase agreement, the vendor gave an indemnity against unpaid tax.",
+     "Unlike a guarantee, the undertaking to make good a loss is a primary liability.",
+     "An indemnity against one's own carelessness must be clearly expressed."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The word denotes a duty to make good another's loss in each of the two bodies of law."
+   }
+  },
+  {
+   "id": "u-boundary",
+   "term": "boundary",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A boundary is the line of separation between contiguous lands.",
+     "Either neighbor may ask the court to fix that line when its location is uncertain.",
+     "Possession up to a visible fence for thirty years may settle the boundary despite the titles."
+    ],
+    "us.common_law": [
+     "Natural monuments control over courses and distances when a boundary description conflicts.",
+     "Adjoining owners may orally agree on an uncertain dividing line and then abide by it.",
+     "A surveyor located the boundary by tracing calls in the original deed."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both speak of the line separating neighboring tracts and of how its position is determined."
+   }
+  },
+  {
+   "id": "u-abandonment",
+   "term": "abandonment",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Abandonment occurs when an owner gives up a thing with the intent to relinquish it.",
+     "The first taker of an ownerless movable may acquire it by occupancy.",
+     "Merely losing a ring is not abandonment, because no intent to part with it exists."
+    ],
+    "us.common_law": [
+     "Leaving furniture at the curb for trash collectors shows intentional abandonment.",
+     "A finder of property that was deliberately discarded may keep it against everyone.",
+     "Nonuse alone does not prove abandonment without evidence of intent to surrender the right."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Voluntary relinquishment with intent to give up the thing defines the concept in each framework."
+   }
+  },
+  {
+   "id": "u-mitigation",
+   "term": "mitigation",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "An obligee must make reasonable efforts to reduce the loss caused by nonperformance.",
+     "Lack of mitigation allows the obligor to seek a proportionate reduction in recovery.",
+     "A landlord who leaves an abandoned shop empty by choice risks receiving less."
+    ],
+    "uk.england.common_law": [
+     "A dismissed employee's duty of mitigation includes looking for comparable work.",
+     "The innocent party cannot recover for harm that sensible steps would have avoided.",
+     "In mitigation, the claimant need not take risky or extravagant measures."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Injured parties are expected to limit their own avoidable loss under both, which is one shared sense."
+   }
+  },
+  {
+   "id": "u-partnership",
+   "term": "partnership",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Partners combine their efforts or resources in set proportions and share profits and losses.",
+     "A partnership is a juridical person distinct from those who compose it.",
+     "Without contrary agreement, each partner participates equally in the benefits of the partnership."
+    ],
+    "uk.england.common_law": [
+     "Partnership is the relation between persons carrying on a business in common with a view of profit.",
+     "Sharing gross receipts does not of itself show that two traders are in business together.",
+     "Every member of the partnership can bind the others in the ordinary course of trade."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both systems refer to a profit-seeking association, although they differ on its separate personality."
+   }
+  },
+  {
+   "id": "u-divorce",
+   "term": "divorce",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Divorce ends a marriage after the spouses have lived apart for the period the code requires.",
+     "Adultery or conviction of a serious felony may permit an immediate decree.",
+     "Living apart must be continuous and voluntary on the part of at least one spouse."
+    ],
+    "uk.england.common_law": [
+     "An application for divorce rests on a statement that the marriage has broken down irretrievably.",
+     "Neither spouse needs to prove misconduct before the final order is made.",
+     "Divorce brings the union to an end and opens the way to financial orders."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.louisiana.civil_code",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Judicial termination of a valid marriage is the common meaning, with only the grounds varying."
+   }
+  },
+  {
+   "id": "u-alimony",
+   "term": "alimony",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Alimony, now usually called periodic support, helps a former spouse who lacks sufficient means.",
+     "Final support depends on one spouse's needs and the other's ability to pay.",
+     "Remarriage of the recipient extinguishes the duty to pay alimony."
+    ],
+    "us.common_law": [
+     "The judge awarded rehabilitative alimony while the wife finished nursing school.",
+     "Length of the marriage and disparity in earnings guide the amount of spousal payments.",
+     "Permanent alimony is less common now that both spouses usually work."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Continuing financial support for a former spouse is what both bodies of law describe."
+   }
+  },
+  {
+   "id": "u-tacking",
+   "term": "tacking",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Tacking adds the possession of a transferor to that of the transferee to complete the required years.",
+     "There must be a juridical link between the successive possessors, and no interruption.",
+     "A universal successor continues the deceased's occupation of the land with all its defects."
+    ],
+    "us.common_law": [
+     "Successive trespassers in privity may satisfy the statutory period by tacking.",
+     "A buyer can count the years during which her vendor openly occupied the disputed strip.",
+     "Tacking fails where one squatter ousts another by force."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Successive occupiers combine their periods under the same concept in both frameworks."
+   }
+  },
+  {
+   "id": "u-encroachment",
+   "term": "encroachment",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "If a good-faith builder's encroachment goes unchallenged, a court may let the structure stay for payment.",
+     "A wall leaning onto the adjoining estate can ordinarily be ordered removed.",
+     "The neighbor who stays silent until construction is substantially finished risks losing the right to demolition of an encroachment."
+    ],
+    "us.common_law": [
+     "The garage's two-foot encroachment onto the next lot amounted to a continuing trespass.",
+     "Courts may refuse to order removal when hardship far outweighs a trivial intrusion.",
+     "A survey disclosed an encroachment by the neighbor's driveway before closing."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A structure extending unlawfully onto adjoining land is the single sense used in both."
+   }
+  },
+  {
+   "id": "u-paternity",
+   "term": "paternity",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "The husband of the mother is presumed to be the father of a child born during the marriage.",
+     "A man may acknowledge by authentic act a child who is not filiated to another man.",
+     "A child may sue to prove paternity even though another man is presumed to be the father."
+    ],
+    "uk.england.common_law": [
+     "A child born to a married woman was presumed to have been fathered by her husband.",
+     "Proof that the husband had no access to his wife at conception could rebut his presumed paternity.",
+     "Unmarried cohabitation raises no presumption of paternity, so the man's fatherhood must be shown by evidence."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both frameworks use paternity for the legal status of being a child's father, although their rules of proof differ."
+   }
+  },
+  {
+   "id": "u-renunciation",
+   "term": "renunciation",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "Renunciation of an inheritance must be express and in writing.",
+     "The share given up devolves as though the successor had died before the decedent.",
+     "Creditors may be authorized to accept what the heir refused to their detriment."
+    ],
+    "us.common_law": [
+     "The nephew filed a renunciation so that the bequest would pass to his own children.",
+     "One who disclaims a gift is generally treated as having predeceased the donor.",
+     "A renunciation is ineffective after the devisee has already taken the benefits."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "In both, a successor declines an inheritance and is treated as if never entitled."
+   }
+  },
+  {
+   "id": "u-aleatory",
+   "term": "aleatory",
+   "gold": "univocal",
+   "senses": {
+    "us.louisiana.civil_code": [
+     "A contract is aleatory when performance or its extent depends on an uncertain event.",
+     "Insurance and wagering arrangements are familiar examples of the category.",
+     "Because chance is built into an aleatory bargain, disproportion alone rarely undermines it."
+    ],
+    "us.restatement_2d.contracts": [
+     "Under an aleatory promise, one side's duty depends on a fortuitous happening such as a fire.",
+     "The parties assume the risk that payments made may greatly exceed anything received.",
+     "Rules about exchanged performances apply differently to aleatory undertakings."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Dependence on chance is the defining trait in both the code and the contracts restatement."
+   }
+  },
+  {
+   "id": "u-restitution",
+   "term": "restitution",
+   "gold": "univocal",
+   "senses": {
+    "uk.england.common_law": [
+     "Restitution reverses an enrichment gained unjustly at the claimant's expense.",
+     "Money paid under a mistaken belief can be recovered unless the recipient has changed position.",
+     "A claim in restitution looks to the defendant's gain, not the claimant's loss."
+    ],
+    "us.common_law": [
+     "A contractor who cannot enforce the deal may still seek restitution for the value conferred.",
+     "Volunteers who officiously bestow benefits usually have no claim to payment.",
+     "Courts award restitution to strip a defendant of benefits that in fairness belong to another."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "uk.england.common_law",
+     "us.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both refer to giving back an unjust gain, measured by what the defendant received."
+   }
+  },
+  {
+   "id": "u-rescission",
+   "term": "rescission",
+   "gold": "univocal",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "Rescission by agreement relieves each party of remaining duties to the other.",
+     "Where performance has begun, whether restitution is owed depends on what the parties intended.",
+     "An oral rescission may be effective even when the original deal was written."
+    ],
+    "uk.england.common_law": [
+     "Rescission sets the bargain aside and returns both sides to their pre-contract positions.",
+     "The remedy is lost if the goods have been resold to an innocent purchaser.",
+     "A misled buyer sought rescission of the purchase and return of the money."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Setting aside a contract and undoing its effects is the shared meaning, whatever route leads there."
+   }
+  },
+  {
+   "id": "u-repudiation",
+   "term": "repudiation",
+   "gold": "univocal",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A definite statement that one will not perform amounts to repudiation of the duty.",
+     "Voluntary conduct that makes performance apparently impossible has the same effect.",
+     "Repudiation may be nullified by retraction before the other side relies on it."
+    ],
+    "us.ucc": [
+     "On anticipatory repudiation, the aggrieved trader may await performance for a commercially reasonable time.",
+     "A supplier who announces that nothing further will be shipped lets the buyer look elsewhere at once.",
+     "The buyer's repudiation of an installment deal entitled the maker to stop production."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.restatement_2d.contracts",
+     "us.ucc"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Clear refusal to perform before the due date is the same concept in both sources."
+   }
+  },
+  {
+   "id": "u-illusory-promise",
+   "term": "illusory promise",
+   "gold": "univocal",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "Words that leave performance wholly optional express only an illusory promise.",
+     "A commitment to buy whatever one may later choose to want binds the speaker to nothing.",
+     "An illusory promise cannot support a return undertaking, because no real alternative is given up."
+    ],
+    "uk.england.common_law": [
+     "An illusory promise is one the speaker may keep or ignore entirely as he or she pleases.",
+     "Agreeing to pay an amount decided solely by oneself creates no enforceable duty.",
+     "The undertaking was dismissed as an illusory promise, since the company reserved an unfettered right not to act."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Apparent commitment without any real restriction is what the phrase means in both places."
+   }
+  },
+  {
+   "id": "u-impracticability",
+   "term": "impracticability",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "A seller may invoke impracticability when a contingency assumed not to occur upsets the deal's basic premise.",
+     "Higher cost alone does not excuse a supplier from shipping at the agreed rate.",
+     "When only part of its output is affected, the manufacturer must allocate fairly among customers."
+    ],
+    "us.restatement_2d.contracts": [
+     "Performance is excused for impracticability if an unforeseen event makes it excessively burdensome without the obligor's responsibility.",
+     "Death of the only individual able to paint the portrait ends the duty.",
+     "A party that assumed the risk of the event cannot plead impracticability."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The same excuse for extreme and unexpected burden appears in both, one source tailoring it to sales."
+   }
+  },
+  {
+   "id": "u-unconscionability",
+   "term": "unconscionability",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "A court that finds unconscionability as a matter of law may strike the offending clause or limit it.",
+     "The parties must be allowed to present evidence of the clause's commercial setting and purpose.",
+     "Limiting consequential loss for bodily injury from consumer goods is presumptively oppressive."
+    ],
+    "us.restatement_2d.contracts": [
+     "Unconscionability is judged as of the time the agreement was made.",
+     "Gross disparity in value, joined with weak bargaining power, may lead a judge to refuse enforcement.",
+     "A merely bad deal does not establish unconscionability."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both let a court refuse to enforce terms that were grossly unfair at formation."
+   }
+  },
+  {
+   "id": "u-course-of-dealing",
+   "term": "course of dealing",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "A course of dealing is a sequence of prior conduct that forms a common basis for understanding.",
+     "Express terms prevail when they cannot reasonably be reconciled with how the parties behaved before.",
+     "Ten years of tolerated late shipments may establish a course of dealing between two merchants."
+    ],
+    "us.common_law": [
+     "The parties' course of dealing showed that invoices had always been payable in sixty days.",
+     "Past transactions help a judge interpret vague wording in the latest agreement.",
+     "One isolated earlier sale is too little to prove a course of dealing."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Conduct in previous transactions informs the meaning of an agreement in each framework."
+   }
+  },
+  {
+   "id": "u-parol-evidence",
+   "term": "parol evidence",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "Parol evidence of a prior agreement may not contradict a writing intended as final.",
+     "Consistent additional terms may explain the record unless it was meant to be complete and exclusive.",
+     "Trade practice remains available to supplement even apparently clear language."
+    ],
+    "uk.england.common_law": [
+     "The parol evidence rule stops a party from adding to or varying a written contract.",
+     "Outside proof is allowed to show that the document was never meant to be operative.",
+     "Judges may admit parol evidence that a contract was partly oral and partly written."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Proof from outside the written document, and the limits on its use, are meant in both."
+   }
+  },
+  {
+   "id": "u-penalty-clause",
+   "term": "penalty clause",
+   "gold": "univocal",
+   "senses": {
+    "us.restatement_2d.contracts": [
+     "A term fixing unreasonably large sums is an unenforceable penalty clause on grounds of public policy.",
+     "The amount should be reasonable in light of anticipated or actual loss and the difficulty of proof.",
+     "Calling a sum agreed compensation does not save what is really a penalty clause."
+    ],
+    "uk.england.common_law": [
+     "A penalty clause imposes a detriment out of all proportion to any legitimate interest in performance.",
+     "The rule applies only to secondary obligations triggered by failure to keep a primary one.",
+     "In a negotiated deal between advised businesses, a court will hesitate to find a penalty clause."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A disproportionate consequence for nonperformance is meant in both, although the controlling tests differ slightly."
+   }
+  },
+  {
+   "id": "u-priority",
+   "term": "priority",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "Conflicting perfected creditors rank by priority in time of filing or perfection.",
+     "A purchase-money lender can jump ahead of an earlier blanket lien by meeting special rules.",
+     "Priority may be surrendered through a subordination agreement among lenders."
+    ],
+    "us.common_law": [
+     "At common law, the first grantee in time had priority over later takers of the same land.",
+     "Recording acts may reward a later buyer who paid value without knowing of the earlier deed.",
+     "Tax liens often enjoy priority over every private encumbrance on the parcel."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Ranking of competing claims to the same asset is the one sense running through both."
+   }
+  },
+  {
+   "id": "u-fungible",
+   "term": "fungible",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "Fungible goods are those of which any unit is, by nature or usage, equivalent to any other.",
+     "Grain from several farmers may be commingled in one elevator and owned in common.",
+     "An undivided share of an identified fungible bulk can be sold before it is separated."
+    ],
+    "us.louisiana.civil_code": [
+     "A thing is fungible when another of the same kind and quality may stand in its place.",
+     "Someone who borrows sugar for consumption returns an equal quantity of the same quality.",
+     "Determining whether objects are fungible may depend on what the parties intended."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Interchangeability of like units is the shared concept, expressed in two drafting traditions."
+   }
+  },
+  {
+   "id": "u-risk-of-loss",
+   "term": "risk of loss",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "When the contract authorizes shipment, risk of loss passes once goods are duly handed to the carrier.",
+     "A buyer who wrongfully refuses conforming merchandise may bear uninsured harm for a reasonable time.",
+     "If the shipment justifies rejection, the risk of loss stays with the seller until cure."
+    ],
+    "uk.england.common_law": [
+     "Unless otherwise agreed, risk of loss follows the property in the goods.",
+     "In a consumer sale, the trader bears accidental damage until the buyer physically receives the item.",
+     "Allocating the risk of loss decides who must pay when cargo perishes without anyone's blame."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both ask who bears accidental destruction of the goods, even though they allocate it by different rules."
+   }
+  },
+  {
+   "id": "u-letter-of-credit",
+   "term": "letter of credit",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "A letter of credit obliges the issuer to pay when documents strictly comply with its terms.",
+     "The issuer deals in paper, not in the quality of the underlying merchandise.",
+     "Courts may stop payment under a letter of credit only for serious forgery or deceit."
+    ],
+    "uk.england.common_law": [
+     "Bankers open a letter of credit at the buyer's request to give the exporter reliable payment.",
+     "The undertaking is autonomous, so quarrels over the cargo do not excuse the bank.",
+     "An exporter who presents a stale bill under a letter of credit may be refused payment."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.ucc",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A bank's independent undertaking to pay against documents is the meaning in both frameworks."
+   }
+  },
+  {
+   "id": "u-bill-of-lading",
+   "term": "bill of lading",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "Carriers issue a bill of lading as evidence that goods were received for shipment.",
+     "If the document is negotiable, the goods must be surrendered to whoever properly holds it.",
+     "The carrier may be liable when the quantity stated in a bill of lading is wrong."
+    ],
+    "uk.england.common_law": [
+     "A bill of lading acts as a receipt, evidence of the carriage terms, and a document of title.",
+     "Shipowners who release cargo without production of the original do so at their peril.",
+     "Transfer of the bill of lading can pass constructive control of the cargo while still at sea."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The document a carrier issues for shipped cargo is meant in both, with the same commercial functions."
+   }
+  },
+  {
+   "id": "u-auction",
+   "term": "auction",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "A sale by auction is complete when the hammer falls or in another customary manner.",
+     "A bidder may retract before the auctioneer announces that the lot is sold.",
+     "Unless goods are put up without reserve, an auction lets the vendor withdraw them."
+    ],
+    "uk.england.common_law": [
+     "Advertising an auction does not oblige the house to hold it.",
+     "Each bid is a proposal that the auctioneer may accept or decline.",
+     "The auctioneer at an auction without reserve promises to sell to the highest genuine bidder."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Public sale by competitive bidding, completed at the hammer, is the common sense."
+   }
+  },
+  {
+   "id": "u-insolvency",
+   "term": "insolvency",
+   "gold": "univocal",
+   "senses": {
+    "us.ucc": [
+     "On learning of the buyer's insolvency, a seller may refuse to ship except for cash.",
+     "A business that has generally stopped paying its debts as they fall due meets the test.",
+     "The insolvency of a buyer may permit reclamation of recently received goods."
+    ],
+    "uk.england.common_law": [
+     "Insolvency may be shown by inability to pay debts as they fall due.",
+     "A company whose liabilities exceed its assets may also be wound up by the court.",
+     "Directors who trade on without hope of avoiding insolvency risk personal liability."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Inability to pay one's debts is the common meaning, tested by cash flow or by balance sheet."
+   }
+  },
+  {
+   "id": "u-summons",
+   "term": "summons",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "A summons must name the court and the parties and tell the defendant when to respond.",
+     "The clerk signs and seals the document before it is handed to the defendant.",
+     "If the summons is ignored, the plaintiff may ask for judgment without a trial."
+    ],
+    "uk.england.common_law": [
+     "A magistrates' court may issue a summons requiring the accused to attend on a stated date.",
+     "Failure to appear after being officially called may lead to a warrant.",
+     "The summons set out the alleged motoring offence and the place of hearing."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.frcp",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "An official document calling someone to answer before a court is the sense used in each."
+   }
+  },
+  {
+   "id": "u-affidavit",
+   "term": "affidavit",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "An affidavit opposing summary judgment must rest on personal knowledge and admissible facts.",
+     "Unsworn declarations made under penalty of perjury can often serve the same purpose.",
+     "Submitting an affidavit in bad faith can expose a litigant to payment of the other side's expenses."
+    ],
+    "uk.england.common_law": [
+     "The deponent swore the affidavit before a commissioner for oaths.",
+     "Written evidence in support of a freezing order must generally be given on oath.",
+     "A false affidavit exposes its maker to proceedings for perjury or contempt."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A written statement of fact confirmed by oath is what both frameworks mean."
+   }
+  },
+  {
+   "id": "u-injunction",
+   "term": "injunction",
+   "gold": "univocal",
+   "senses": {
+    "uk.england.common_law": [
+     "An interim injunction may be granted where there is a serious question to be tried.",
+     "The applicant must normally undertake to compensate the respondent if the order proves unjustified.",
+     "Judges grant a mandatory injunction more cautiously than one that merely forbids conduct."
+    ],
+    "us.common_law": [
+     "A permanent injunction requires irreparable injury that money cannot adequately repair.",
+     "Whoever disobeys the decree can be fined or jailed for contempt.",
+     "The neighbor won an injunction against nightly blasting at the quarry."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A court order compelling or forbidding conduct is the shared meaning on both sides of the Atlantic."
+   }
+  },
+  {
+   "id": "u-counterclaim",
+   "term": "counterclaim",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "A counterclaim is compulsory if it arises from the same transaction as the opposing claim.",
+     "A pleader who omits a claim closely tied to the original suit may lose it forever.",
+     "Permissive counterclaims may be joined even when they have nothing to do with the plaintiff's case."
+    ],
+    "uk.england.common_law": [
+     "A defendant may bring a counterclaim against the claimant by filing particulars with the defence.",
+     "The builder was sued for delay and asked the same court to award unpaid invoices.",
+     "Permission may be needed to add a counterclaim once the defence has been filed."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A claim asserted back by the defendant within the same proceeding is meant in both."
+   }
+  },
+  {
+   "id": "u-interpleader",
+   "term": "interpleader",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "Interpleader protects a stakeholder who faces multiple claims to a single fund.",
+     "The insurer deposited the policy proceeds in court and let the rival relatives fight it out.",
+     "A defendant exposed to double liability may seek interpleader by way of a crossclaim."
+    ],
+    "uk.england.common_law": [
+     "A person holding disputed property could use interpleader to make the rival claimants litigate between themselves.",
+     "The holder must claim no personal entitlement beyond costs.",
+     "Modern rules now call the old interpleader procedure a stakeholder application."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "A neutral holder forces competing claimants to resolve entitlement in one proceeding under both sets of rules."
+   }
+  },
+  {
+   "id": "u-subpoena",
+   "term": "subpoena",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "A subpoena may command a nonparty to attend, testify, or produce documents.",
+     "Issuing counsel must avoid imposing undue burden or expense on the recipient.",
+     "The court must quash a subpoena that demands privileged matter when no exception applies."
+    ],
+    "us.common_law": [
+     "Disobeying a subpoena without adequate excuse is contempt of court.",
+     "Every citizen owes a general duty to give testimony when lawfully commanded.",
+     "The grand jury's subpoena reached the company's bank records."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Compulsory process requiring testimony or documents is the same thing in both."
+   }
+  },
+  {
+   "id": "u-hearsay",
+   "term": "hearsay",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.fre": [
+     "Hearsay is an out-of-court assertion offered to prove the truth of what it asserts.",
+     "Excited utterances are admitted because spontaneity reduces the chance of fabrication.",
+     "A document may contain hearsay within hearsay, and each layer needs its own exception."
+    ],
+    "uk.england.common_law": [
+     "In civil proceedings, hearsay is admissible, though its weight may be limited.",
+     "A remark made outside the courtroom is repeated there to establish the facts stated.",
+     "Criminal courts admit hearsay only through statute, preserved common law rules, agreement, or the interests of justice."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both define the concept as an extrajudicial statement tendered for its truth, though admissibility differs."
+   }
+  },
+  {
+   "id": "u-leading-question",
+   "term": "leading question",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.fre": [
+     "A leading question should not ordinarily be used on direct except to develop testimony.",
+     "Counsel may prompt an adverse party with questions that point to the desired reply.",
+     "The judge allowed a leading question because the child was frightened and hesitant."
+    ],
+    "us.common_law": [
+     "A leading question suggests to the person testifying the response the lawyer wants.",
+     "Asking whether the light was red, instead of what color it was, puts words in the mouth.",
+     "Trial lawyers rely on the leading question to control cross-examination."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Both describe a question whose form suggests the desired answer."
+   }
+  },
+  {
+   "id": "u-credibility",
+   "term": "credibility",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.fre": [
+     "Any party, including the one that called the declarant, may attack that individual's credibility.",
+     "Proof of truthful character comes in only after truthfulness has been challenged.",
+     "Evidence of bias bears directly on credibility and is freely explored on cross."
+    ],
+    "us.common_law": [
+     "The jury alone decides the credibility of those who testify.",
+     "Demeanor, consistency, and motive help factfinders judge whether an account deserves belief.",
+     "Reviewing courts seldom disturb credibility findings made by the trial judge."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Worthiness of belief is the single concept used in both the evidence rules and general trial practice."
+   }
+  },
+  {
+   "id": "u-privilege",
+   "term": "privilege",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.fre": [
+     "Federal common law governs claims of privilege unless the constitution, a statute, or rules provide otherwise.",
+     "Confidential talks between lawyer and client for legal advice are shielded from compelled disclosure.",
+     "Inadvertent disclosure does not forfeit the privilege if the holder took reasonable precautions."
+    ],
+    "uk.england.common_law": [
+     "Legal professional privilege protects confidential communications made to obtain legal advice.",
+     "Documents created mainly for reasonably anticipated litigation may also be withheld.",
+     "Privilege belongs to the client and is lost when communications further a crime."
+    ]
+   },
+   "tbox_disjoint": [
+    [
+     "us.federal.fre",
+     "uk.england.common_law"
+    ]
+   ],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "The right to withhold confidential communications from disclosure is meant in both."
+   }
+  },
+  {
+   "id": "u-objection",
+   "term": "objection",
+   "gold": "univocal",
+   "senses": {
+    "us.federal.frcp": [
+     "An objection to a document request must state its grounds and whether anything is being withheld.",
+     "Complaints about jury instructions must be made on the record before the jury is charged.",
+     "Failure to raise an objection to an interrogatory in time generally forfeits it."
+    ],
+    "us.federal.fre": [
+     "A timely objection stating the specific ground preserves a claim of evidentiary error.",
+     "Once the judge rules definitively, counsel need not renew the challenge at trial.",
+     "The objection was sustained, and jurors were told to disregard the remark."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Formally challenging something so as to obtain a ruling and preserve the point is one shared sense."
+   }
+  },
+  {
+   "id": "u-chattel",
+   "term": "chattel",
+   "gold": "univocal",
+   "senses": {
+    "uk.england.common_law": [
+     "A chattel resting on its own weight is presumed not to form part of the land.",
+     "Tangible movables can be the subject of theft, bailment, or wrongful interference.",
+     "The painting remained a chattel although it had hung in the hall for decades."
+    ],
+    "us.common_law": [
+     "Intentionally meddling with another's chattel is actionable if the item is harmed or its use is lost.",
+     "Furniture, livestock, and jewelry are personal property, unlike houses and fields.",
+     "A repairer may hold the chattel until the bill for improving it is paid."
+    ]
+   },
+   "tbox_disjoint": [],
+   "disposition": {
+    "labeler": "agent",
+    "decision": "reject",
+    "rationale": "Tangible movable property, as opposed to land, is the meaning in both jurisdictions."
+   }
+  }
+ ]
+}

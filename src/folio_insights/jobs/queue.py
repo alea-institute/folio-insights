@@ -13,6 +13,7 @@ State machine::
        ^                 |  \\--fail (retries left)--> queued (after back-off)
        |                 |   \\-fail (no retries)----> failed
        |                 |----cancel at a stage boundary--> cancelled
+       |                 |----any other stop while a cancel is pending--> cancelled
        |                 |----halt: no credential------> needs_credentials --resupply--> queued
        |                 |----halt: spend cap----------> budget_exhausted --resume----> queued
        \\--lease expired (worker crash)--/   (a credential job goes to needs_credentials:
@@ -572,14 +573,19 @@ class SQLiteJobQueue:
                             message="job succeeded", extra_sets=", progress_pct = 100")
 
     def fail(self, lease: Lease, error: str, *, retry: bool = True) -> Job | None:
-        """Record a failure: back to the queue with back-off while retries remain, else failed."""
+        """Record a failure: back to the queue with back-off while retries remain, else failed.
+
+        A pending cancellation wins over both: the job is ``cancelled``, never retried.
+        """
         now = self.now()
         with self._write() as conn:
             if not self._owned(conn, lease):
                 return None
             job = self._get(conn, lease.job.id)
             assert job is not None
-            if retry and job.attempts < job.max_attempts:
+            if job.cancel_requested:
+                self._cancel_stopped(conn, job, f"attempt {job.attempts} failed: {error}")
+            elif retry and job.attempts < job.max_attempts:
                 delay = min(self.retry_backoff_seconds * (2 ** (job.attempts - 1)), 300.0)
                 conn.execute(
                     """UPDATE jobs SET status = ?, error = ?, lease_owner = NULL,
@@ -604,11 +610,40 @@ class SQLiteJobQueue:
 
         Both pauses drop the credential holder: the worker discards the in-memory key, so
         whoever resumes the job must supply a key again (and pays for what follows).
+
+        A job with a pending cancellation is ``cancelled`` instead: nobody will resume it, and a
+        paused job keeps its corpus blocked until the pause expires.
         """
         if status not in PAUSED:
             raise QueueError(f"{status.value} is not a pause state")
-        return self._finish(lease, status, error=reason, message=f"paused ({status.value}): {reason}",
-                            extra_sets=", credential_holder = NULL, attempts = MAX(attempts - 1, 0)")
+        with self._write() as conn:
+            if not self._owned(conn, lease):
+                return False
+            job = self._get(conn, lease.job.id)
+            assert job is not None
+            if job.cancel_requested:
+                self._cancel_stopped(conn, job, f"would have paused ({status.value}): {reason}")
+                return True
+            conn.execute(
+                """UPDATE jobs SET status = ?, error = ?, credential_holder = NULL,
+                       attempts = MAX(attempts - 1, 0), lease_owner = NULL, lease_token = NULL,
+                       lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
+                (status.value, reason, self.now(), job.id),
+            )
+            self._event(conn, job.id, "queue", f"paused ({status.value}): {reason}")
+            return True
+
+    def _cancel_stopped(self, conn: sqlite3.Connection, job: Job, why: str) -> None:
+        """Settle a run that stopped by itself while its cancellation was pending."""
+        now = self.now()
+        message = f"job cancelled ({why})"
+        conn.execute(
+            """UPDATE jobs SET status = ?, error = ?, credential_holder = NULL,
+                   lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+                   updated_at = ?, finished_at = ? WHERE id = ?""",
+            (JobStatus.CANCELLED.value, message, now, now, job.id),
+        )
+        self._event(conn, job.id, job.current_stage or "queue", message)
 
     def mark_cancelled(self, lease: Lease, reason: str = "cancelled") -> bool:
         return self._finish(lease, JobStatus.CANCELLED, error=reason,
