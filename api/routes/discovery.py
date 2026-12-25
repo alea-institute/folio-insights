@@ -481,7 +481,7 @@ async def get_task(corpus_id: str, task_id: str) -> TaskResponse:
 
 @router.get("/corpus/{corpus_id}/tasks/{task_id}/units")
 async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
-    """Return knowledge units linked to this task, grouped by type."""
+    """Return knowledge units linked to this task, each with its review decision."""
     db = await _get_db(corpus_id)
     try:
         cursor = await db.execute(
@@ -496,16 +496,19 @@ async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
             return []
 
         from api.main import get_extraction_data
+        from api.routes.review import _get_review_status, _merge_review
 
         data = get_extraction_data(corpus_id)
         units = data.get("units", [])
+        signed_columns = await present_signature_columns(db, "review_decisions")
 
         result = []
         for u in units:
             if u["id"] in unit_ids:
                 link = unit_ids[u["id"]]
+                review = await _get_review_status(db, u["id"], signed_columns=signed_columns)
                 result.append({
-                    **u,
+                    **_merge_review(u, review),
                     "is_canonical": bool(link["is_canonical"]),
                     "assignment_confidence": link["confidence"],
                 })

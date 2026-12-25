@@ -245,3 +245,17 @@ async def test_source_authority_upsert(
     # Verify only one entry
     list_resp2 = await client.get(f"/api/v1/corpus/{corpus_id}/source-authority")
     assert len(list_resp2.json()) == 1
+
+
+async def test_a_tasks_units_carry_their_review_decisions(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The Tasks page filters, colors, and approves units by this state."""
+    corpus_id = await _setup_seeded_corpus(configure_tmp_output, client)
+    url = f"/api/v1/corpus/{corpus_id}/tasks/task-a/units"
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("unreviewed", None)
+    await client.post("/api/v1/units/unit-001/review", params={"corpus": corpus_id},
+                      json={"status": "edited", "edited_text": "Better."})
+    (unit,) = (await client.get(url)).json()
+    assert (unit["review_status"], unit["edited_text"]) == ("edited", "Better.")
