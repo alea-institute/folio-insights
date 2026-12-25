@@ -26,6 +26,7 @@ from folio_insights.polysemy.labeled_set import (
     evaluate_labeled_set,
     load_labeled_set,
 )
+from tests.embedding import embedder_or_stand_in
 
 pytestmark = pytest.mark.polysemy_spike
 
@@ -47,7 +48,8 @@ def evaluation(labeled: LabeledSet):  # noqa: ANN201
 
     mp.setattr(TaskLLM, "structured_model_sync", _no_provider)
     try:
-        yield evaluate_labeled_set(labeled, llm=AlwaysPolysemyLLM())
+        with embedder_or_stand_in():
+            yield evaluate_labeled_set(labeled, llm=AlwaysPolysemyLLM())
     finally:
         mp.undo()
 
@@ -94,6 +96,7 @@ def test_uncertified_gate_never_passes(evaluation) -> None:  # noqa: ANN001
     assert not report.certified
 
 
+@pytest.mark.usefixtures("real_embedder")
 def test_measured_gate_as_built(evaluation) -> None:  # noqa: ANN001
     """The 2026-10-20 measurement: the gate FAILS (see the plan's As-built note)."""
     report = evaluation.report

@@ -107,6 +107,7 @@ def test_folio_mapping_resolves_concepts():
             assert c.label  # label should be preserved
 
 
+@pytest.mark.usefixtures("embedder")
 def test_content_clustering_discovers_implicit_tasks():
     """ContentClusteringStage clusters units by embedding similarity
     and creates TaskCandidates for clusters not already covered by
@@ -143,6 +144,7 @@ def test_content_clustering_discovers_implicit_tasks():
     assert isinstance(clustering_candidates, list)
 
 
+@pytest.mark.usefixtures("embedder")
 def test_implicit_task_discovery_via_llm():
     """When LLMBridge is unavailable, ContentClusteringStage uses
     word-based label generation for discovered clusters."""

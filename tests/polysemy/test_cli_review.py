@@ -138,6 +138,7 @@ def test_subgroup_registered_in_root_cli():
 # ---------------------- review paths ----------------------
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_accept_path(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     runner = CliRunner()
@@ -159,6 +160,7 @@ def test_review_accept_path(tmp_dispositions, tmp_path, canned_verdict):
     assert rec["detector_verdict"]["kind"] == "rule"
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_reject_path(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     runner = CliRunner()
@@ -176,6 +178,7 @@ def test_review_reject_path(tmp_dispositions, tmp_path, canned_verdict):
     assert rec["proposed_fork"]["uses_analogousTo"] is False
 
 
+@pytest.mark.usefixtures("embedder")
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_reject_without_rationale_is_refused(tmp_dispositions, tmp_path, canned_verdict, blank):
     """KTD9: a reject must say why the detector is wrong; nothing is recorded otherwise."""
@@ -195,6 +198,7 @@ def test_reject_without_rationale_is_refused(tmp_dispositions, tmp_path, canned_
     assert not tmp_dispositions.exists()
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_records_a_human_labeler(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     result = _invoke_review(
@@ -204,6 +208,7 @@ def test_review_records_a_human_labeler(tmp_dispositions, tmp_path, canned_verdi
     assert json.loads(tmp_dispositions.read_text().splitlines()[0])["labeler"] == "human"
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_modify_path(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     runner = CliRunner()
@@ -231,6 +236,7 @@ def test_review_modify_path(tmp_dispositions, tmp_path, canned_verdict):
     assert fork["prime_analogate"] == "urn:folio:term/consideration#restatement"
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_modify_aborts_on_no_confirm(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     runner = CliRunner()
@@ -249,6 +255,7 @@ def test_review_modify_aborts_on_no_confirm(tmp_dispositions, tmp_path, canned_v
     assert not tmp_dispositions.exists() or tmp_dispositions.read_text() == ""
 
 
+@pytest.mark.usefixtures("embedder")
 def test_review_invalid_choice_reprompts(tmp_dispositions, tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     runner = CliRunner()
@@ -265,6 +272,7 @@ def test_review_invalid_choice_reprompts(tmp_dispositions, tmp_path, canned_verd
 # ---------------------- detect + audit ----------------------
 
 
+@pytest.mark.usefixtures("embedder")
 def test_detect_command_writes_no_dispositions(tmp_path, canned_verdict):
     fixtures_dir = _seed_minimal_fixtures(tmp_path)
     dispositions = tmp_path / "dispositions.jsonl"
@@ -344,6 +352,7 @@ def test_audit_command_counts_dispositions(tmp_path):
     assert "2" in result.output
 
 
+@pytest.mark.usefixtures("embedder")
 def test_gate_command_reports_without_recording(tmp_path):
     """``polysemy gate`` evaluates a labeled set read-only and reports the upper bound."""
     from folio_insights.polysemy.labeled_set import LABELED_SET_FORMAT
@@ -371,6 +380,7 @@ def test_gate_command_reports_without_recording(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["set.json"]
 
 
+@pytest.mark.usefixtures("embedder")
 @pytest.mark.parametrize("confirmation", ["yes", "no"])
 def test_prepare_and_detached_submission_use_exact_payload(
     tmp_path, canned_verdict, registered_polysemy_reviewer, confirmation,

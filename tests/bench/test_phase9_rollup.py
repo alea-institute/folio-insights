@@ -136,6 +136,7 @@ def test_generator_rejects_a_corpus_too_small_to_plant_in() -> None:
 # above the suite's 30 s default per-test timeout on a loaded machine but well
 # under the ~60 s at which it would move to the slow suite.
 @pytest.mark.timeout(180)
+@pytest.mark.usefixtures("embedder")
 async def test_phase9_rollup_all_principles_on_one_corpus(tmp_path: Path, offline: None) -> None:
     data, report = await _rollup(tmp_path)
     print("PHASE9_ROLLUP_REPORT " + json.dumps(report, sort_keys=True))
@@ -261,6 +262,7 @@ async def test_phase9_rollup_all_principles_on_one_corpus(tmp_path: Path, offlin
 
 
 @pytest.mark.timeout(180)
+@pytest.mark.usefixtures("embedder")
 async def test_rollup_without_hermit_reports_the_skips(tmp_path: Path, offline: None) -> None:
     """The no-JRE path, forced: HermiT steps are reported skipped with the
     reason, the formal clash goes unflagged (no NLI contradiction in it) and
