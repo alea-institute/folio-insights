@@ -324,6 +324,15 @@ async def get_discovery_diff(corpus_id: str) -> list[DiscoveryDiffEntry]:
 # ---------------------------------------------------------------------------
 
 
+def _units_naming_a_jurisdiction(units: list[dict]) -> set[str]:
+    """The units whose text says that their rule depends on the jurisdiction."""
+    from folio_insights.pipeline.discovery.stages.hierarchy_construction import (
+        mentions_jurisdiction,
+    )
+
+    return {u["id"] for u in units if mentions_jurisdiction(u.get("text", ""))}
+
+
 @router.get("/corpus/{corpus_id}/tasks/tree")
 async def get_task_tree(
     corpus_id: str,
@@ -357,6 +366,14 @@ async def get_task_tree(
         unit_counts = {r["task_id"]: r["cnt"] for r in unit_counts_rows}
         with_orphans = {r["task_id"] for r in unit_counts_rows if r["strays"]}
 
+        from api.main import get_extraction_data
+
+        named = _units_naming_a_jurisdiction(get_extraction_data(corpus_id).get("units", []))
+        link_cursor = await db.execute(
+            "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ?", (corpus_id,))
+        jurisdictional = {r["task_id"] for r in await link_cursor.fetchall()
+                          if r["unit_id"] in named}
+
         # Check contradictions per task
         contra_cursor = await db.execute(
             "SELECT task_id, COUNT(*) as cnt FROM contradictions "
@@ -380,7 +397,7 @@ async def get_task_tree(
                 "review_status": row["status"],
                 "has_contradictions": contra_counts.get(tid, 0) > 0,
                 "has_orphans": tid in with_orphans,
-                "is_jurisdiction_sensitive": False,
+                "is_jurisdiction_sensitive": tid in jurisdictional,
                 "is_procedural": bool(row["is_procedural"]),
                 "canonical_order": row["canonical_order"],
                 "is_manual": bool(row["is_manual"]),
@@ -479,6 +496,8 @@ async def get_task(corpus_id: str, task_id: str) -> TaskResponse:
             unit_type_counts=dict(type_counts),
             has_contradictions=has_contradictions,
             has_orphans=any(r["assignment_source"] == "orphan" for r in unit_rows),
+            is_jurisdiction_sensitive=bool(_units_naming_a_jurisdiction(
+                [unit_map[uid] for uid in unit_ids if uid in unit_map])),
             **authorship,
         )
 
