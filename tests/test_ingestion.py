@@ -283,3 +283,28 @@ def test_build_structured_elements():
     # All elements should have valid offsets
     for elem in result:
         assert elem.char_offset_end > elem.char_offset_start
+
+
+def _xml_texts(tmp_path: Path, body: str) -> list[str]:
+    from folio_insights.pipeline.stages.ingestion import _ingest_xml
+
+    path = tmp_path / "a.xml"
+    path.write_text(f"<doc>{body}</doc>", encoding="utf-8")
+    text, elements = _ingest_xml(path)
+    assert text == "\n\n".join(e["text"] for e in elements)
+    return [e["text"] for e in elements]
+
+
+@pytest.mark.parametrize("body, expected", [
+    ("<p>In <i>Smith v. Jones</i>, the court <b>never</b> held\n   that.</p>",
+     ["In Smith v. Jones, the court never held that."]),
+    ("<p>See <cite>Smith</cite></p><p>Next.</p>", ["See Smith", "Next."]),
+    ("<p>Line one<br/>line two</p>", ["Line one line two"]),
+    ("<p>Kept<!-- drafting note --> whole.</p><!-- TODO --><?render x?>", ["Kept whole."]),
+    # Blocks inside a block stay apart, as before.
+    ("<section>Intro <p>First <i>one</i>.</p> between <p>Second.</p></section>",
+     ["Intro", "First one.", "between", "Second."]),
+    ("<item>Label<value>12</value></item>", ["Label", "12"]),
+])
+def test_xml_keeps_a_sentence_whole(tmp_path: Path, body: str, expected: list[str]) -> None:
+    assert _xml_texts(tmp_path, body) == expected
