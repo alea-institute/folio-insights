@@ -429,6 +429,9 @@ class MeasurementCoordinator:
                     else:
                         reasons.append("ambiguous-omission-match" if matches or uncertain
                                        else "proposed-addition")
+                elif item.kind == "omission" and verdict.verdict == "wrong":
+                    # The score counts only gold the candidate missed; this may be more.
+                    reasons.append("unlocated-omission")
                 if identities(verdict.concept_ids) - concepts and "proposed-addition" not in reasons:
                     reasons.append("proposed-addition")
                 if reasons:

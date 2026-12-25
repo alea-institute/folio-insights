@@ -278,6 +278,26 @@ async def test_new_source_omission_still_requires_gold_addition_adjudication(set
     assert result.scores["readiness"] == "incomplete"
 
 
+class IncompleteCoverageJudge(FakeJudge):
+    """Says the candidate leaves something out, without saying where."""
+
+    def judge(self, packet, **kwargs):
+        result = super().judge(packet, **kwargs)
+        return result.model_copy(update={"judgments": tuple(
+            verdict.model_copy(update={"verdict": "wrong", "reason": "Several propositions are missing."})
+            if item.kind == "omission" else verdict
+            for item, verdict in zip(packet.items, result.judgments, strict=True))})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("judges", [("codex",), ("codex", "claude")])
+async def test_a_source_judged_incomplete_goes_to_adjudication(setup_run, judges):
+    result = await execute(setup_run, **{p: IncompleteCoverageJudge(p) for p in judges})
+    assert result.status == "adjudication"
+    found = [a for a in result.adjudication if "unlocated-omission" in a["reasons"]]
+    assert sorted(a["provider"] for a in found) == sorted(judges)
+
+
 @pytest.mark.asyncio
 async def test_disagreement_about_existing_gold_omission_requires_adjudication(setup_run):
     doc = setup_run[0].documents[0]
