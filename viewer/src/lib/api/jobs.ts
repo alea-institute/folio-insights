@@ -191,6 +191,13 @@ export async function submitJob(
 	);
 }
 
+/** The status of the corpus's last job of this kind; null if it never had one. */
+export async function currentJobStatus(kind: JobKind, corpusId: string): Promise<string | null> {
+	const url = `${corpusPath(corpusId)}${kind === 'discover' ? '/discover/job' : '/job'}`;
+	const res = await jobRequest<JobSnapshot>(url, {}, []);
+	return isJobError(res) ? null : (res.status ?? null);
+}
+
 /** Cancel the corpus's job of this kind (now if waiting, else at the next stage boundary). */
 export async function cancelJob(
 	kind: JobKind,

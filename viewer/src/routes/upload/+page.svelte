@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { selectedCorpus } from '$lib/stores/corpus';
+	import { corpora, loadCorpora, selectedCorpus } from '$lib/stores/corpus';
 	import {
 		processingStatus,
 		currentStage,
@@ -33,6 +33,7 @@
 	import {
 		submitJob,
 		cancelJob,
+		currentJobStatus,
 		resupplyJobKey,
 		resumeJob,
 		isJobError,
@@ -66,17 +67,30 @@
 	let discoveryNavTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const filesLoad = newestLoad();
+	const jobsLoad = newestLoad();
+
+	/** The server's last extraction of this corpus finished, in this tab or before it opened. */
+	let extracted = $state(false);
+	let processed = $derived(
+		extracted ||
+			$processingStatus === 'complete' ||
+			$corpora.find((c) => c.id === $selectedCorpus?.id)?.processing_status === 'completed'
+	);
+	let discovering = $derived($discoveryStatus === 'processing' || $discoveryStatus === 'paused');
 
 	// Load files when corpus changes
 	$effect(() => {
 		const corpus = $selectedCorpus;
 		files = [];
+		extracted = false;
 		if (corpus) {
 			resetProcessing();
 			resetDiscovery();
 			loadFiles(corpus.id);
+			followJobs(corpus.id);
 		} else {
 			filesLoad();
+			jobsLoad();
 			resetProcessing();
 			resetDiscovery();
 		}
@@ -89,6 +103,9 @@
 			navTimer = setTimeout(() => {
 				goto(`/?corpus=${corpusId}`);
 			}, 1500);
+			return () => {
+				if (navTimer) clearTimeout(navTimer);
+			};
 		}
 	});
 
@@ -102,6 +119,11 @@
 				if (discoveryNavTimer) clearTimeout(discoveryNavTimer);
 			};
 		}
+	});
+
+	// The corpus list shows each job's outcome, so read it again when one ends.
+	$effect(() => {
+		if ([$processingStatus, $discoveryStatus].some((s) => s !== 'idle' && s !== 'processing')) loadCorpora();
 	});
 
 	// Auto-expand activity log on error
@@ -136,7 +158,7 @@
 			? 'complete'
 			: $discoveryStatus === 'processing'
 				? 'processing'
-				: $processingStatus === 'complete'
+				: processed
 					? 'ready'
 					: 'disabled'
 	);
@@ -154,6 +176,20 @@
 		}
 	}
 
+	/** Show the jobs that were running or paused before this page opened. */
+	async function followJobs(corpusId: string) {
+		const isNewest = jobsLoad();
+		const [process, discover] = await Promise.all([
+			currentJobStatus('process', corpusId),
+			currentJobStatus('discover', corpusId),
+		]);
+		if (!isNewest()) return;
+		extracted = process === 'completed';
+		// A job submitted meanwhile already has its stream.
+		if (process && !isFinished(process) && $processingStatus === 'idle') startStream('process', corpusId);
+		if (discover && !isFinished(discover) && $discoveryStatus === 'idle') startStream('discover', corpusId);
+	}
+
 	async function handleFiles(fileList: FileList) {
 		const corpus = $selectedCorpus;
 		if (!corpus) return;
@@ -163,6 +199,7 @@
 			reportFailure('Files not uploaded.', result.error);
 		} else {
 			clearNotice();
+			loadCorpora(); // its file count changed
 			if ($selectedCorpus?.id === corpus.id) await loadFiles(corpus.id);
 		}
 		uploading = false;
@@ -232,6 +269,7 @@
 
 	function openDialog(kind: JobKind, mode: DialogMode) {
 		controlError[kind] = null;
+		if (navTimer) clearTimeout(navTimer); // stay here while the dialog is open
 		dialog = { open: true, kind, mode };
 	}
 
@@ -321,6 +359,62 @@
 	});
 </script>
 
+{#snippet discovery()}
+	{#if $discoveryStatus === 'paused' && $discoveryPause}
+		<DiscoveryProgress
+			currentStage={$discoveryStage}
+			progress={$discoveryProgress}
+			status="paused"
+		/>
+		<JobPausedPanel
+			jobLabel="Task discovery"
+			reason={$discoveryPause}
+			detail={$discoveryError}
+			canControl={!!discoverToken}
+			{keyHeld}
+			busy={controlBusy.discover}
+			error={controlError.discover}
+			oncontinue={() => continuePaused('discover')}
+			oncancel={() => handleCancel('discover')}
+		/>
+		<ActivityLog entries={$discoveryLog} />
+	{:else}
+		<DiscoverButton status={discoverStatus} onclick={handleDiscover} />
+	{/if}
+	{#if $discoveryStatus === 'cancelled'}
+		<p class="note-text">Task discovery was cancelled.</p>
+	{:else if $discoveryStatus === 'error'}
+		<p class="error-text">
+			Task discovery failed{$discoveryError ? `: ${$discoveryError}` : '.'} Check the activity log and try again.
+		</p>
+	{/if}
+	{#if $discoveryStatus === 'processing' || $discoveryStatus === 'complete' || $discoveryStatus === 'error'}
+		<DiscoveryProgress
+			currentStage={$discoveryStage}
+			progress={$discoveryProgress}
+			status={$discoveryStatus}
+		/>
+		<ActivityLog entries={$discoveryLog} />
+	{/if}
+	{#if $discoveryStatus === 'processing' && discoverToken}
+		<div class="job-controls">
+			{#if controlError.discover}
+				<p class="error-text" role="alert">{controlError.discover}</p>
+			{/if}
+			{#if cancelRequested.discover}
+				<p class="note-text">Cancel requested. Discovery stops at the next stage boundary.</p>
+			{:else}
+				<button type="button" class="btn-quiet" onclick={() => handleCancel('discover')} disabled={controlBusy.discover}>
+					{controlBusy.discover ? 'Cancelling...' : 'Cancel discovery'}
+				</button>
+			{/if}
+		</div>
+	{/if}
+	{#if $discoveryStatus === 'complete'}
+		<a href="/tasks" class="review-link" data-sveltekit-preload-data>Review Task Tree</a>
+	{/if}
+{/snippet}
+
 <div class="upload-layout">
 	<CorpusSidebar />
 	<div class="upload-main">
@@ -342,59 +436,7 @@
 				<p class="success-text">
 					Processing complete &mdash; {files.length} files processed, {$totalUnits} knowledge units extracted.
 				</p>
-				{#if $discoveryStatus === 'paused' && $discoveryPause}
-					<DiscoveryProgress
-						currentStage={$discoveryStage}
-						progress={$discoveryProgress}
-						status="paused"
-					/>
-					<JobPausedPanel
-						jobLabel="Task discovery"
-						reason={$discoveryPause}
-						detail={$discoveryError}
-						canControl={!!discoverToken}
-						{keyHeld}
-						busy={controlBusy.discover}
-						error={controlError.discover}
-						oncontinue={() => continuePaused('discover')}
-						oncancel={() => handleCancel('discover')}
-					/>
-					<ActivityLog entries={$discoveryLog} />
-				{:else}
-					<DiscoverButton status={discoverStatus} onclick={handleDiscover} />
-				{/if}
-				{#if $discoveryStatus === 'cancelled'}
-					<p class="note-text">Task discovery was cancelled.</p>
-				{:else if $discoveryStatus === 'error'}
-					<p class="error-text">
-						Task discovery failed{$discoveryError ? `: ${$discoveryError}` : '.'} Check the activity log and try again.
-					</p>
-				{/if}
-				{#if $discoveryStatus === 'processing' || $discoveryStatus === 'complete' || $discoveryStatus === 'error'}
-					<DiscoveryProgress
-						currentStage={$discoveryStage}
-						progress={$discoveryProgress}
-						status={$discoveryStatus}
-					/>
-					<ActivityLog entries={$discoveryLog} />
-				{/if}
-				{#if $discoveryStatus === 'processing' && discoverToken}
-					<div class="job-controls">
-						{#if controlError.discover}
-							<p class="error-text" role="alert">{controlError.discover}</p>
-						{/if}
-						{#if cancelRequested.discover}
-							<p class="note-text">Cancel requested. Discovery stops at the next stage boundary.</p>
-						{:else}
-							<button type="button" class="btn-quiet" onclick={() => handleCancel('discover')} disabled={controlBusy.discover}>
-								{controlBusy.discover ? 'Cancelling...' : 'Cancel discovery'}
-							</button>
-						{/if}
-					</div>
-				{/if}
-				{#if $discoveryStatus === 'complete'}
-					<a href="/tasks" class="review-link" data-sveltekit-preload-data>Review Task Tree</a>
-				{/if}
+				{@render discovery()}
 			</div>
 		{:else if $processingStatus === 'processing'}
 			<!-- Processing state: progress display replaces upload zone -->
@@ -453,7 +495,7 @@
 				<UploadZone onfiles={handleFiles} disabled={uploading} />
 				<ProcessButton
 					onclick={handleProcess}
-					disabled={files.length === 0 || uploading}
+					disabled={files.length === 0 || uploading || discovering}
 					status={$processingStatus}
 				/>
 				{#if $processingStatus === 'cancelled'}
@@ -464,6 +506,9 @@
 						Processing failed. Check the activity log for details and retry.
 					</p>
 					<ActivityLog entries={$activityLog} expanded={true} />
+				{/if}
+				{#if processed || discovering}
+					{@render discovery()}
 				{/if}
 				<FileListView {files} onremove={handleRemoveFile} />
 			</div>
