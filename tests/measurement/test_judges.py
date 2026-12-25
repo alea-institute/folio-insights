@@ -201,9 +201,9 @@ def fake_cli(tmp_path, monkeypatch, cli_clock):
         (root / "control.json").write_text(json.dumps(values))
         return root
 
-    # Codex refuses helper binaries beneath /tmp. Keep the fake operator's cache
-    # in the allowed fixture tree, isolated and automatically cleaned per test.
-    with tempfile.TemporaryDirectory(prefix=".judge-cache-", dir=FIXTURES) as cache:
+    # Codex refuses helper binaries beneath /tmp, where pytest's own directories and even
+    # this checkout may be. Keep the fake operator's cache elsewhere, one per test.
+    with tempfile.TemporaryDirectory(prefix="judge-cache-", dir="/var/tmp") as cache:
         monkeypatch.setenv("XDG_CACHE_HOME", cache)
         try:
             yield configure
