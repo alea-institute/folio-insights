@@ -23,10 +23,38 @@ export const corpus = (id: string, over: object = {}) => ({
 	id, name: `Corpus ${id}`, file_count: 1, processing_status: 'completed',
 	last_processed: null, created_at: '2026-01-01T00:00:00+00:00', ...over,
 });
+/** A task as `GET .../tasks/tree` returns it: nested, without a path. */
+export const task = (id: string, over: object = {}) => ({
+	id, label: `Task ${id}`, folio_iri: `https://folio.example/${id}`, parent_id: null, unit_count: 2,
+	review_status: 'unreviewed', has_contradictions: false, has_orphans: false,
+	is_jurisdiction_sensitive: false, is_procedural: false, canonical_order: null, is_manual: false,
+	is_task: true, depth: 0, children: [], ...over,
+});
+/** A task as `GET .../tasks/{id}` returns it. */
+export const taskDetail = (id: string, over: object = {}) => ({
+	id, label: `Task ${id}`, folio_iri: `https://folio.example/${id}`, parent_task_id: null,
+	is_procedural: false, canonical_order: null, is_manual: false, review_status: 'unreviewed',
+	unit_type_counts: {}, has_contradictions: false, confidence: 0, ...over,
+});
 
 function defaultAnswer({ path, query, body }: Call): unknown {
 	const review = path.match(/^\/units\/([^/]+)\/review$/);
 	if (review) return unit(review[1], { review_status: body.status, edited_text: body.edited_text ?? null });
+	const [, taskPath] = path.match(/^\/corpus\/[^/]+\/(.*)$/) ?? [];
+	if (taskPath === 'tasks/tree') {
+		return [task('T1', { children: [task('T1a', { parent_id: 'T1', depth: 1 })] }), task('T2')];
+	}
+	if (taskPath === 'tasks/bulk-approve') return { approved_count: 2, task_ids: [] };
+	if (taskPath === 'tasks' && body) return taskDetail('new', { label: body.label, is_manual: true });
+	if (taskPath === 'discovery/stats') {
+		return { total_tasks: 3, total_subtasks: 1, total_units_assigned: 2, orphan_count: 0, contradiction_count: 0, contradictions_resolved: 0, review_progress_pct: 0, by_confidence: {}, by_unit_type: {}, source_coverage: {} };
+	}
+	const [, taskId, part] = taskPath?.match(/^tasks\/([^/]+)(?:\/(units|review))?$/) ?? [];
+	if (part === 'units') {
+		return [unit(`${taskId}-1`), unit(`${taskId}-2`, { unit_type: 'pitfall' }), unit(`${taskId}-3`)];
+	}
+	if (taskId) return taskDetail(taskId, { review_status: body?.status ?? 'unreviewed' });
+
 	switch (path) {
 		case '/corpora':
 			return [corpus('alpha'), corpus('beta')];
