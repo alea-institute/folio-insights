@@ -22,6 +22,14 @@ export const reviewStats = writable<ReviewStats | null>(null);
 /** Inline editor open flag. */
 export const editorOpen = writable<boolean>(false);
 
+/** Unsaved editor text, by `draftKey`. It outlives the editor, which closes on a new selection. */
+export const drafts = writable<Record<string, string>>({});
+export const draftKey = (corpus: string, unitId: string) => `${corpus}/${unitId}`;
+
+export function dropDraft(key: string): void {
+	drafts.update(({ [key]: _dropped, ...rest }) => rest);
+}
+
 /** Loading state. */
 export const loading = writable<boolean>(false);
 

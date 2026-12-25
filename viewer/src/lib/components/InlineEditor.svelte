@@ -1,26 +1,33 @@
 <script lang="ts">
-	import { editorOpen, submitReview, selectedUnit } from '$lib/stores/review';
+	import { draftKey, drafts, dropDraft, editorOpen, submitReview } from '$lib/stores/review';
 
 	let { unitId, initialText, corpus }: { unitId: string; initialText: string; corpus: string } = $props();
 
-	let text = $state('');
+	let key = $derived(draftKey(corpus, unitId));
+	let text = $derived($drafts[key] ?? initialText);
 	let charCount = $derived(text.length);
 
-	// Sync text when initialText changes or editor opens
-	$effect(() => {
-		if ($editorOpen) {
-			text = initialText;
-		}
-	});
+	function handleInput(e: Event) {
+		const value = (e.currentTarget as HTMLTextAreaElement).value;
+		if (value === initialText) dropDraft(key);
+		else $drafts[key] = value;
+	}
 
 	async function save() {
+		const saved = key;
 		await submitReview(unitId, 'edited', corpus, text);
+		dropDraft(saved);
 		$editorOpen = false;
 	}
 
 	function discard() {
-		text = initialText;
+		dropDraft(key);
 		$editorOpen = false;
+	}
+
+	/** The reviewer asked to edit, so typing goes here at once. */
+	function focusOnOpen(node: HTMLTextAreaElement) {
+		node.focus();
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -38,7 +45,9 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="editor" role="group" aria-label="Inline editor" onkeydown={handleKeydown}>
 		<textarea
-			bind:value={text}
+			value={text}
+			oninput={handleInput}
+			use:focusOnOpen
 			class="editor-textarea"
 			aria-label="Edit knowledge unit text"
 			rows="4"
