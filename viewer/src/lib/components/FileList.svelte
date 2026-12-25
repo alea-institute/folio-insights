@@ -3,9 +3,16 @@
 		files,
 		onremove,
 	}: {
-		files: Array<{ filename: string; size_bytes: number; format: string; status?: string }>;
+		files: Array<{ filename: string; size_bytes: number; format: string; status?: string; error?: string | null }>;
 		onremove?: (filename: string) => void;
 	} = $props();
+
+	const STATUS: Record<string, string> = {
+		pending: 'Not processed',
+		processing: 'Processing',
+		complete: 'Processed',
+		error: 'Not read',
+	};
 
 	function formatSize(bytes: number): string {
 		if (bytes < 1024) return `${bytes} B`;
@@ -28,7 +35,10 @@
 		{#each files as file (file.filename)}
 			<div class="file-item" role="listitem">
 				<span class="format-badge">{extensionBadge(file.format)}</span>
-				<span class="filename">{file.filename}</span>
+				<span class="filename" title={file.filename}>{file.filename}</span>
+				{#if file.error}
+					<span class="reason">Not read: {file.error}</span>
+				{/if}
 				<span class="filesize">{formatSize(file.size_bytes)}</span>
 				<span
 					class="status-dot"
@@ -36,7 +46,8 @@
 					class:processing={file.status === 'processing'}
 					class:complete={file.status === 'complete'}
 					class:error={file.status === 'error'}
-					aria-label="Status: {file.status || 'pending'}"
+					role="img"
+					aria-label="Status: {STATUS[file.status ?? 'pending'] ?? file.status}"
 				></span>
 				{#if onremove}
 					<button
@@ -88,7 +99,7 @@
 	.file-item {
 		display: flex;
 		align-items: center;
-		height: 36px;
+		min-height: 36px;
 		padding: var(--xs) var(--sm);
 		background: var(--surface2);
 		border: 1px solid var(--border);
@@ -116,6 +127,12 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.reason {
+		font-size: 12px;
+		color: var(--red);
+		text-align: right;
 	}
 
 	.filesize {
