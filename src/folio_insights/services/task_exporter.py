@@ -59,6 +59,17 @@ def _type_label(type_key: str) -> str:
     return type_key.replace("_", " ").title()
 
 
+def children_by_parent(tasks: list[dict]) -> dict[str | None, list[dict]]:
+    """Tasks by their parent's ID. One whose parent is not exported counts as top level
+    (``None``): an approved task may sit under one that nobody approved."""
+    exported = {t["id"] for t in tasks}
+    children: dict[str | None, list[dict]] = defaultdict(list)
+    for t in tasks:
+        parent = t.get("parent_task_id")
+        children[parent if parent in exported else None].append(t)
+    return children
+
+
 class TaskExporter:
     """Export discovered task hierarchies in multiple formats."""
 
@@ -74,9 +85,7 @@ class TaskExporter:
         Procedural tasks are annotated with "(procedural -- ordered steps)".
         """
         # Build parent-child map
-        children_map: dict[str | None, list[dict]] = defaultdict(list)
-        for t in tasks:
-            children_map[t.get("parent_task_id")].append(t)
+        children_map = children_by_parent(tasks)
 
         lines: list[str] = ["# Task Hierarchy\n"]
 
@@ -124,9 +133,7 @@ class TaskExporter:
         Returns a dict with task tree, unit assignments, contradictions, metadata.
         """
         # Build tree structure
-        children_map: dict[str | None, list[dict]] = defaultdict(list)
-        for t in tasks:
-            children_map[t.get("parent_task_id")].append(t)
+        children_map = children_by_parent(tasks)
 
         def _build_node(task: dict) -> dict:
             task_units = units_by_task.get(task["id"], [])
@@ -178,9 +185,7 @@ class TaskExporter:
         Produces collapsible sections per task, unit tables, contradiction highlights.
         """
         # Build tree
-        children_map: dict[str | None, list[dict]] = defaultdict(list)
-        for t in tasks:
-            children_map[t.get("parent_task_id")].append(t)
+        children_map = children_by_parent(tasks)
 
         task_count = len(tasks)
         contra_count = len(contradictions)
@@ -466,9 +471,7 @@ tr.resolved {{ background: rgba(100, 255, 218, 0.05); }}
         Returns the complete HTML string for index.html.
         """
         # Build parent-child map
-        children_map: dict[str | None, list[dict]] = defaultdict(list)
-        for t in tasks:
-            children_map[t.get("parent_task_id")].append(t)
+        children_map = children_by_parent(tasks)
 
         corpus = escape(metadata.get("corpus", ""))
         task_count = len(tasks)
