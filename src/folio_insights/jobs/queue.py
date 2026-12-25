@@ -163,18 +163,6 @@ class JobQueue(Protocol):
 
     def pause(self, lease: Lease, status: JobStatus, reason: str) -> bool: ...
 
-    def _cancel_stopped(self, conn: sqlite3.Connection, job: Job, why: str) -> None:
-        """Settle a run that stopped by itself while its cancellation was pending."""
-        now = self.now()
-        message = f"job cancelled ({why})"
-        conn.execute(
-            """UPDATE jobs SET status = ?, error = ?, credential_holder = NULL,
-                   lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
-                   updated_at = ?, finished_at = ? WHERE id = ?""",
-            (JobStatus.CANCELLED.value, message, now, now, job.id),
-        )
-        self._event(conn, job.id, job.current_stage or "queue", message)
-
     def mark_cancelled(self, lease: Lease, reason: str = "cancelled") -> bool: ...
 
     def request_cancel(self, job_id: str) -> Job: ...

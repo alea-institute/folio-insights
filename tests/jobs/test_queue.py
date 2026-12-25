@@ -10,6 +10,7 @@ import pytest
 
 from folio_insights.jobs import (
     ActiveJobExists,
+    JobQueue,
     JobStatus,
     QueueError,
     SQLiteJobQueue,
@@ -416,3 +417,9 @@ def test_a_lost_lease_cannot_settle_a_pending_cancel(queue, clock) -> None:
     assert queue.fail(lease, "late") is None
     assert queue.pause(lease, JobStatus.BUDGET_EXHAUSTED, "late") is False
     assert queue.events(job.id) == events
+
+
+def test_protocol_holds_only_the_public_contract() -> None:
+    # A Redis queue must be able to satisfy JobQueue without SQLite's private helpers.
+    assert [name for name in vars(JobQueue) if name.startswith("_") and not name.startswith("__")
+            and name not in {"_abc_impl", "_is_protocol", "_is_runtime_protocol"}] == []
