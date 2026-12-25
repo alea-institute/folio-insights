@@ -95,6 +95,15 @@ class HierarchyConstructionStage(DiscoveryStage):
             tasks, job.knowledge_units, task_unit_links, unit_task_links, deleted_unit_ids
         )
 
+        # A decided task keeps the units it had, so its strays are linked before step 6.
+        claimed = {uid for c in job.task_candidates for uid in c.knowledge_unit_ids}
+        orphan_unit_ids = list(dict.fromkeys(orphan_unit_ids + [
+            uid for task_id in locked for uid in task_unit_links.get(task_id, [])
+            if uid not in claimed]))
+        for task in tasks:
+            task.has_orphans = not set(orphan_unit_ids).isdisjoint(
+                task_unit_links.get(task.id, []))
+
         # 7. Group knowledge units by type under each task
         self._compute_unit_type_counts(tasks, task_unit_links, job.knowledge_units)
 
@@ -149,7 +158,7 @@ class HierarchyConstructionStage(DiscoveryStage):
         tasks: dict[str, DiscoveredTask] = {}
         seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, TaskCandidate]] = []
-        deleted_unit_ids: set[str] = set()
+        deleted_unit_ids = set(prior.deleted_unit_ids)
         gone = set(prior.deleted_ids)  # plus tasks known to be deleted by their label only
 
         for candidate in candidates:
@@ -417,8 +426,8 @@ class HierarchyConstructionStage(DiscoveryStage):
             all_linked_unit_ids.update(uids)
 
         orphan_units = [u for u in units if u.id not in all_linked_unit_ids]
-        if not orphan_units or not tasks:
-            return []
+        if not tasks:
+            return [u.id for u in orphan_units]
 
         orphan_ids = [u.id for u in orphan_units if u.id in deleted_unit_ids]
         orphan_units = [u for u in orphan_units if u.id not in deleted_unit_ids]
@@ -467,12 +476,6 @@ class HierarchyConstructionStage(DiscoveryStage):
                 task_unit_links.setdefault(best_task_id, []).append(orphan.id)
                 unit_task_links.setdefault(orphan.id, []).append(best_task_id)
                 orphan_ids.append(orphan.id)
-
-                # Flag the task as having orphans
-                for task in tasks:
-                    if task.id == best_task_id:
-                        task.has_orphans = True
-                        break
 
             logger.info(
                 "Orphan assignment: %d units assigned to nearest tasks",

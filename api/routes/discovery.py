@@ -343,14 +343,16 @@ async def get_task_tree(
         if not rows:
             return []
 
-        # Load unit counts per task
+        # Load unit counts per task, and how many units no heading or cluster claimed
         unit_cursor = await db.execute(
-            "SELECT task_id, COUNT(*) as cnt FROM task_unit_links "
+            "SELECT task_id, COUNT(*) as cnt, SUM(assignment_source = 'orphan') as strays "
+            "FROM task_unit_links "
             "WHERE corpus_name = ? GROUP BY task_id",
             (corpus_id,),
         )
         unit_counts_rows = await unit_cursor.fetchall()
         unit_counts = {r["task_id"]: r["cnt"] for r in unit_counts_rows}
+        with_orphans = {r["task_id"] for r in unit_counts_rows if r["strays"]}
 
         # Check contradictions per task
         contra_cursor = await db.execute(
@@ -374,7 +376,7 @@ async def get_task_tree(
                 "unit_count": unit_counts.get(tid, 0),
                 "review_status": row["status"],
                 "has_contradictions": contra_counts.get(tid, 0) > 0,
-                "has_orphans": False,
+                "has_orphans": tid in with_orphans,
                 "is_jurisdiction_sensitive": False,
                 "is_procedural": bool(row["is_procedural"]),
                 "canonical_order": row["canonical_order"],
@@ -430,7 +432,7 @@ async def get_task(corpus_id: str, task_id: str) -> TaskResponse:
 
         # Get unit type counts
         unit_cursor = await db.execute(
-            "SELECT tul.unit_id FROM task_unit_links tul "
+            "SELECT tul.unit_id, tul.assignment_source FROM task_unit_links tul "
             "WHERE tul.task_id = ? AND tul.corpus_name = ?",
             (task_id, corpus_id),
         )
@@ -473,6 +475,7 @@ async def get_task(corpus_id: str, task_id: str) -> TaskResponse:
             review_status=row["status"],
             unit_type_counts=dict(type_counts),
             has_contradictions=has_contradictions,
+            has_orphans=any(r["assignment_source"] == "orphan" for r in unit_rows),
             **authorship,
         )
 
@@ -764,7 +767,14 @@ async def delete_task(
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
         await _reparent(db, corpus_id, task_id, row["parent_task_id"], now)
 
-        # Remove unit links (orphan the units)
+        # Remove unit links (orphan the units), and remember them: the next discovery run
+        # must not move them to another task.
+        await db.execute(
+            "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
+            "SELECT corpus_name, task_id, unit_id FROM task_unit_links "
+            "WHERE task_id = ? AND corpus_name = ?",
+            (task_id, corpus_id),
+        )
         await db.execute(
             "DELETE FROM task_unit_links WHERE task_id = ? AND corpus_name = ?",
             (task_id, corpus_id),

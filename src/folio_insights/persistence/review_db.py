@@ -166,6 +166,13 @@ CREATE TABLE IF NOT EXISTS task_unit_links (
     UNIQUE(task_id, unit_id)
 );
 
+CREATE TABLE IF NOT EXISTS deleted_task_units (
+    corpus_name TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    unit_id TEXT NOT NULL,
+    PRIMARY KEY (corpus_name, task_id, unit_id)
+);
+
 CREATE TABLE IF NOT EXISTS hierarchy_edits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     corpus_name TEXT NOT NULL,
@@ -266,6 +273,9 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
         await db.execute("BEGIN IMMEDIATE")
         parent_of_gone, merged = await _gone_tasks(db, corpus_name, job)
         links: dict[str, list[str]] = {}
+        refused: set[tuple[str, str]] = set()
+        # No heading or cluster claims these: a link to one says only that the task was nearest.
+        strays = set(job.task_hierarchy.orphan_unit_ids) if job.task_hierarchy else set()
 
         if job.task_hierarchy:
             for task in job.task_hierarchy.tasks:
@@ -306,19 +316,40 @@ async def persist_discovery(db_path: Path, corpus_name: str, job: Any) -> None:
             for found_id, unit_ids in job.task_hierarchy.task_unit_links.items():
                 if (task_id := merged.get(found_id, found_id)) not in parent_of_gone:
                     links.setdefault(task_id, []).extend(unit_ids)
+                else:  # deleted while the run was going
+                    await db.executemany(
+                        "INSERT OR IGNORE INTO deleted_task_units (corpus_name, task_id, unit_id) "
+                        "VALUES (?, ?, ?)", [(corpus_name, task_id, uid) for uid in unit_ids])
+            # A delete made during the run also bars the strays the run gave to another task. A
+            # task that held one already keeps it.
+            barred = strays & {row[0] for row in await db.execute_fetchall(
+                "SELECT unit_id FROM deleted_task_units WHERE corpus_name = ?", (corpus_name,))}
+            held = {tuple(row) for row in await db.execute_fetchall(
+                "SELECT task_id, unit_id FROM task_unit_links WHERE corpus_name = ?",
+                (corpus_name,))}
+            refused = {(task_id, uid) for task_id, unit_ids in links.items()
+                       for uid in unit_ids if uid in barred} - held
+            links = {task_id: [uid for uid in unit_ids if (task_id, uid) not in refused]
+                     for task_id, unit_ids in links.items()}
             for task_id, unit_ids in links.items():
                 for uid in unit_ids:
                     await db.execute(
                         """
-                        INSERT OR IGNORE INTO task_unit_links (task_id, unit_id, corpus_name)
-                        VALUES (?, ?, ?)
+                        INSERT INTO task_unit_links
+                            (task_id, unit_id, corpus_name, assignment_source)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(task_id, unit_id) DO UPDATE SET
+                            assignment_source = excluded.assignment_source
+                        WHERE assignment_source IN ('discovery', 'orphan')
                         """,
-                        (task_id, uid, corpus_name),
+                        (task_id, uid, corpus_name, "orphan" if uid in strays else "discovery"),
                     )
             await _remove_stale(db, corpus_name, job, links, set(parent_of_gone))
 
         for c in job.contradictions:
             if (task_id := merged.get(c.task_id, c.task_id)) in parent_of_gone:
+                continue
+            if refused & {(task_id, c.unit_id_a), (task_id, c.unit_id_b)}:
                 continue
             await db.execute(
                 """
@@ -410,7 +441,7 @@ async def _remove_stale(
     units = {u.id for u in getattr(job, "knowledge_units", ())}
     links = await db.execute_fetchall(
         "SELECT id, task_id, unit_id FROM task_unit_links WHERE corpus_name = ? "
-        "AND assignment_source = 'discovery' AND NOT reviewed", (corpus_name,))
+        "AND assignment_source IN ('discovery', 'orphan') AND NOT reviewed", (corpus_name,))
     await db.executemany("DELETE FROM task_unit_links WHERE id = ?", [
         (link_id,) for link_id, task_id, unit_id in links
         if task_id not in keep or (units and unit_id not in units)

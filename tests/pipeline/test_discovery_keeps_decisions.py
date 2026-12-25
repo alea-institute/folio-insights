@@ -10,9 +10,16 @@ import pytest
 
 from folio_insights.config import Settings
 from folio_insights.models.knowledge_unit import KnowledgeType, KnowledgeUnit, Span
-from folio_insights.models.task import Contradiction, TaskCandidate
+from folio_insights.models.task import (
+    Contradiction,
+    DiscoveredTask,
+    DiscoveryJob,
+    TaskCandidate,
+    TaskHierarchy,
+)
 from folio_insights.pipeline.discovery.orchestrator import TaskDiscoveryOrchestrator
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage
+from folio_insights.pipeline.discovery.stages.cross_source_merging import CrossSourceMergingStage
 from folio_insights.pipeline.discovery.stages.hierarchy_construction import (
     HierarchyConstructionStage,
 )
@@ -204,6 +211,156 @@ async def test_units_of_a_deleted_task_join_no_other_task_but_stray_units_do(
         job = await corpus.discover()
         assert corpus.tasks() == [("Leading", "approved", None, None, "u1 u2 u9")]
         assert set(job.orphan_unit_ids) >= {"u3", "u4", "u5", "u6"}
+
+
+async def delete(corpus: Corpus, label: str) -> None:
+    """Delete a task through the API, as the reviewer does."""
+    from httpx import ASGITransport, AsyncClient
+
+    from api import main
+
+    main.configure(output_dir=corpus.tmp)
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as api:
+        answer = await api.delete(f"/api/v1/corpus/{corpus.name}/tasks/{corpus.ids()[label]}")
+    assert answer.status_code == 204
+
+
+@pytest.mark.parametrize("merged_first", [False, True])
+async def test_a_stray_unit_of_a_deleted_task_joins_no_other_task(
+    corpus: Corpus, merged_first: bool
+) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "Junk": "u5 u6", "": "u9"})
+    await corpus.discover()
+    assert corpus.tasks()[1] == ("Leading", "unreviewed", None, None, "u1 u2 u9")
+    corpus.decide("Motions", "approved")
+    corpus.sql("DROP TABLE deleted_task_units")  # a review.db from before that table existed
+    if merged_first:
+        merge(corpus, "Leading", "Junk")
+        await delete(corpus, "Junk")
+        left = []
+    else:
+        await delete(corpus, "Leading")
+        left = [("Junk", "unreviewed", None, None, "u5 u6")]
+
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks() == [*left, ("Motions", "approved", None, None, "u3 u4")]
+        assert set(job.orphan_unit_ids) >= {"u1", "u2", "u9"}
+
+    # A section that names the unit still takes it.
+    corpus.extract(Motions="u3 u4 u9", Leading="u1 u2", Junk="u5 u6")
+    await corpus.discover()
+    assert corpus.tasks()[-1] == ("Motions", "approved", None, None, "u3 u4 u9")
+
+
+async def test_a_stray_unit_of_a_task_deleted_during_a_run_joins_no_other_task(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    ids = corpus.ids()
+
+    def delete_row() -> None:
+        corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", ids["Leading"])
+        corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+        corpus.edit("delete", ids["Leading"], None, "Deleted task: Leading")
+
+    await discover_while(corpus, monkeypatch, delete_row)  # this run is the first to place u9
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks() == [("Motions", "unreviewed", None, None, "u3 u4")]
+        assert set(job.orphan_unit_ids) == {"u1", "u2", "u9"}
+
+
+async def test_a_stray_unit_a_run_was_moving_stays_out_once_its_task_is_deleted(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stub model sends strays to the first task, so a new order moves u9 to Motions."""
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3", "": "u9"})
+    await corpus.discover()
+    assert corpus.tasks()[0] == ("Leading", "unreviewed", None, None, "u1 u2 u9")
+    corpus.decide("Motions", "approved")
+    corpus.extract(**{"Motions": "u3", "Leading": "u1 u2", "": "u9"})
+    ids = corpus.ids()
+
+    def delete_row() -> None:  # as the delete route leaves the rows
+        corpus.sql("INSERT INTO deleted_task_units (corpus_name, task_id, unit_id) "
+                   "SELECT corpus_name, task_id, unit_id FROM task_unit_links WHERE task_id = ?",
+                   ids["Leading"])
+        corpus.sql("DELETE FROM task_unit_links WHERE task_id = ?", ids["Leading"])
+        corpus.sql("DELETE FROM task_decisions WHERE label = 'Leading'")
+        corpus.edit("delete", ids["Leading"], None, "Deleted task: Leading")
+
+    await discover_while(corpus, monkeypatch, delete_row)
+    for _ in range(2):
+        assert corpus.tasks() == [("Motions", "approved", None, None, "u3")]
+        assert corpus.sql("SELECT unit_id_a, unit_id_b FROM contradictions") == []
+        job = await corpus.discover()
+        assert set(job.orphan_unit_ids) == {"u1", "u2", "u9"}
+
+
+async def test_units_are_orphans_when_every_task_is_deleted(tmp_path: Path) -> None:
+    corpus = Corpus(tmp_path)
+    corpus.extract(**{"Leading": "u1", "": "u9"})
+    await corpus.discover()
+    await delete(corpus, "Leading")
+    job = await corpus.discover()
+    assert corpus.tasks() == []
+    assert set(job.orphan_unit_ids) == {"u1", "u9"}
+
+
+async def shown(corpus: Corpus) -> dict[str, bool]:
+    """Label -> whether the task tree, the task page and task_tree.json flag orphan units."""
+    from api import main
+    from api.routes.discovery import get_task, get_task_tree
+
+    main.configure(output_dir=corpus.tmp)
+    rows = await get_task_tree(corpus.name)
+    tree = {row["label"]: row["has_orphans"] for row in rows}
+    assert tree == {r["label"]: (await get_task(corpus.name, r["id"])).has_orphans for r in rows}
+    file = json.loads((corpus.dir / "task_tree.json").read_text(encoding="utf-8"))
+    assert tree == {row["label"]: row["has_orphans"] for row in file}
+    return tree
+
+
+@pytest.mark.parametrize("status", ["approved", "unreviewed", "rejected"])
+async def test_a_task_that_holds_stray_units_says_so(corpus: Corpus, status: str) -> None:
+    assert await shown(corpus) == {"Junk": False, "Leading": False, "Motions": False}
+
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    await corpus.discover()
+    corpus.decide("Leading", status)
+    for _ in range(2):
+        job = await corpus.discover()
+        assert corpus.tasks()[0] == ("Leading", status, None, None, "u1 u2 u9")
+        assert await shown(corpus) == {"Leading": True, "Motions": False}
+        assert job.orphan_unit_ids == ["u9"]
+
+    # The source now names a section for it, so it is no longer a stray.
+    corpus.extract(Leading="u1 u2 u9", Motions="u3 u4")
+    await corpus.discover()
+    assert await shown(corpus) == {"Leading": False, "Motions": False}
+
+
+async def test_stray_units_follow_a_merge(corpus: Corpus) -> None:
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
+    await corpus.discover()
+    merge(corpus, "Leading", "Motions")
+    await corpus.discover()
+    assert corpus.tasks() == [("Motions", "unreviewed", None, None, "u1 u2 u3 u4 u9")]
+    assert await shown(corpus) == {"Motions": True}
+
+
+async def test_a_cross_source_merge_keeps_the_stray_flag() -> None:
+    def task(task_id: str, confidence: float, **more: object) -> DiscoveredTask:
+        return DiscoveredTask(id=task_id, label=task_id, folio_iri="iri", confidence=confidence,
+                              metadata={"source_file": task_id}, **more)
+
+    job = DiscoveryJob(corpus_name="c", source_dir=Path("."), orphan_unit_ids=["u9"])
+    job.task_hierarchy = TaskHierarchy(
+        tasks=[task("a", 0.9), task("b", 0.5, has_orphans=True)],
+        task_unit_links={"a": ["u1"], "b": ["u9"]}, unit_task_links={"u1": ["a"], "u9": ["b"]})
+    job = await CrossSourceMergingStage().execute(job)
+    assert [(t.id, t.has_orphans) for t in job.task_hierarchy.tasks] == [("a", True)]
 
 
 @pytest.mark.parametrize("status", ["approved", "unreviewed"])
