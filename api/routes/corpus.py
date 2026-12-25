@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import shutil
 from datetime import datetime, timezone
@@ -58,6 +59,12 @@ def _source_files(corpus_id: str) -> list[Path]:
     )
 
 
+def _digest(path: Path) -> str:
+    """The content hash the manifest records (``CorpusDocument.content_hash``)."""
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
 def _file_results(corpus_id: str) -> dict[str, tuple[str, str | None]]:
     """What the last finished run did with each source: relative name -> (status, reason)."""
     from api.main import get_extraction_data
@@ -69,15 +76,24 @@ def _file_results(corpus_id: str) -> dict[str, tuple[str, str | None]]:
     except (OSError, ValueError):
         return {}
     prefix = f"{corpus_id}/sources/"
-    results: dict[str, tuple[str, str | None]] = {
-        doc["file_path"].removeprefix(prefix): ("complete", None) for doc in manifest["documents"]
-    }
+    read = {doc["file_path"].removeprefix(prefix): doc.get("content_hash")
+            for doc in manifest["documents"]}
+    results: dict[str, tuple[str, str | None]] = {name: ("complete", None) for name in read}
     summary = get_extraction_data(corpus_id).get("summary") or {}
     for name, reason in (summary.get("failed_sources") or {}).items():
         results[name] = ("error", reason)
-    # A file uploaded after that run is new to it, whatever its name.
-    return {name: result for name, result in results.items()
-            if (path := _sources_dir(corpus_id) / name).is_file() and path.stat().st_mtime_ns <= ran_at}
+
+    def seen(name: str) -> bool:
+        """Whether that run saw this very file. One uploaded later is new to it, whatever its
+        name, unless the content is the same: a run that finds no change writes nothing."""
+        path = _sources_dir(corpus_id) / name
+        if not path.is_file():
+            return False
+        if path.stat().st_mtime_ns <= ran_at:
+            return True
+        return results[name][0] == "complete" and _digest(path) == read[name]
+
+    return {name: result for name, result in results.items() if seen(name)}
 
 
 def _now_iso() -> str:

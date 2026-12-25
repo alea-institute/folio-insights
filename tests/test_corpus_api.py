@@ -264,3 +264,32 @@ async def test_files_say_what_the_last_run_did(client: AsyncClient, configure_tm
         "read.md": ("complete", None), "scan.pdf": ("error", "no text could be read"),
         "changed.md": ("pending", None), "new.md": ("pending", None),
     }
+
+
+async def test_an_identical_file_uploaded_again_still_counts_as_processed(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The next run finds nothing changed and writes nothing, so it could never clear "pending"."""
+    from folio_insights.config import Settings
+    from folio_insights.pipeline.orchestrator import PipelineOrchestrator
+    from folio_insights.pipeline.stages.ingestion import IngestionStage
+
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    corpus = configure_tmp_output / "alpha"
+
+    async def upload(text: str) -> str:
+        sent = await client.post("/api/v1/corpus/alpha/upload", files={"files": ("a.xml", text.encode())})
+        assert sent.status_code == 200
+        later = (corpus / "extraction.json").stat().st_mtime + 5 if ran else None
+        if later:
+            os.utime(corpus / "sources" / "a.xml", (later, later))
+        (file,) = (await client.get("/api/v1/corpora/alpha/files")).json()
+        return file["status"]
+
+    ran = False
+    assert await upload("<r>One</r>") == "pending"
+    settings = Settings(_env_file=None, output_dir=configure_tmp_output, corpus_name="alpha")
+    await PipelineOrchestrator(settings, stages=[IngestionStage(settings)]).run(corpus / "sources", "alpha")
+    ran = True
+    assert await upload("<r>One</r>") == "complete"
+    assert await upload("<r>Two</r>") == "pending"
