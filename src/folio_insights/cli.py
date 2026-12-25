@@ -471,6 +471,8 @@ def export(
     import json as _json
     import sqlite3
 
+    from folio_insights.services.unit_decisions import UNIT_DECISIONS_SQL, apply_unit_decisions
+
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
@@ -537,7 +539,9 @@ def export(
     extraction_path = corpus_dir / "extraction.json"
     if extraction_path.exists():
         ext_data = _json.loads(extraction_path.read_text(encoding="utf-8"))
-        all_units = {u["id"]: u for u in ext_data.get("units", [])}
+        all_units = apply_unit_decisions(
+            ext_data.get("units", []), conn.execute(UNIT_DECISIONS_SQL, (corpus_name,)),
+            drop_rejected=approved_only)
     else:
         all_units = {}
 
