@@ -55,6 +55,7 @@ live minter keeps its legacy route until atomic integration passes the gate.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -92,6 +93,8 @@ def source_uri_for(namespace: str, source_key: str) -> str:
         raise ValueError("a source namespace (the extraction run's corpus) is required")
     if not source_key:
         raise ValueError("the unit names no source file")
+    # NFC before quoting: percent-encoded bytes can no longer be normalized (shards.minting).
+    namespace, source_key = (unicodedata.normalize("NFC", s) for s in (namespace, source_key))
     return (f"{SOURCE_URI_PREFIX}{quote(namespace, safe='')}:"
             f"{quote(source_key, safe='/')}")
 
