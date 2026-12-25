@@ -1,0 +1,3 @@
+# INCOMPLETE: this file still needs PyTorch's published hashes, and image builds refuse it.
+# On a machine that can reach download.pytorch.org, run: python scripts/export_image_locks.py
+torch==2.11.0+cpu

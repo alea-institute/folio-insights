@@ -28,6 +28,10 @@ curl -sf "$URL/api/v1/corpora"          # JSON list of bundled corpora
   bundles them into the image and the viewer renders real data. Other generated output stays
   git-ignored. Never whitelist a corpus built from copyrighted sources. (SQLite
   `*.db-wal`/`*.db-shm` sidecars are excluded for build determinism.)
+- **CPU-only PyTorch:** the images install PyTorch's CPU build from
+  `requirements.torch-cpu.lock`, and the build stops if a CUDA package is present. Local installs
+  keep the build in `uv.lock`. After torch's version changes there, run
+  `scripts/export_image_locks.py` on a machine that can reach `download.pytorch.org`.
 - **Source viewer:** `/api/v1/source` reads only files inside the configured output directory.
 - **SPA viewer:** the viewer is built with `@sveltejs/adapter-static` and served by FastAPI
   (`StaticFiles` with an `index.html` fallback for client-side routes, so deep links / refreshes

@@ -38,14 +38,23 @@ WORKDIR /app
 # Install Python dependencies first (cacheable layer)
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
+COPY requirements.torch-cpu.lock ./
+COPY scripts/check_cpu_torch.py ./scripts/
 
+# PyTorch's CPU build goes in first, so installing the project keeps it instead of
+# fetching the PyPI build and its CUDA libraries. The server has no GPU.
 # Install the project + its runtime deps. fastapi + uvicorn come in via
 # the project deps chain (sse-starlette -> starlette -> (fastapi via pyproject)).
 # If the runtime fails with "fastapi not found", add fastapi + uvicorn[standard]
 # explicitly to pyproject.toml dependencies and rebuild.
 RUN uv venv /opt/venv \
+    && uv pip install --python /opt/venv/bin/python --no-cache --no-deps \
+        --require-hashes --only-binary :all: \
+        --default-index https://download.pytorch.org/whl/cpu \
+        -r requirements.torch-cpu.lock \
     && uv pip install --python /opt/venv/bin/python --no-cache . \
-    && uv pip install --python /opt/venv/bin/python --no-cache fastapi "uvicorn[standard]" python-multipart
+    && uv pip install --python /opt/venv/bin/python --no-cache fastapi "uvicorn[standard]" python-multipart \
+    && /opt/venv/bin/python scripts/check_cpu_torch.py
 
 # =========================================================================
 # Stage 3: Python runtime with FastAPI + built viewer + bundled data

@@ -45,7 +45,8 @@ keeps it that way:
     third-party package with all its hashes, installed ``--only-binary :all:`` so
     nothing compiles. The ``folio-propositions`` git dependency cannot carry a
     hash, so ``requirements.vcs.lock`` pins it to the full commit SHA and it
-    installs ``--no-deps``. The same script exports ``requirements.dev.lock``
+    installs ``--no-deps``. PyTorch is the exception to the first file: the images
+    take its CPU build from ``requirements.torch-cpu.lock``, also hash-pinned. The same script exports ``requirements.dev.lock``
     (that closure plus the ``dev`` extra) for the ``_test`` stage below.
   * Build backends — sdist and local builds (hatchling for folio-insights and
     folio-propositions; setuptools/wheel/Cython for owlready2) run under
