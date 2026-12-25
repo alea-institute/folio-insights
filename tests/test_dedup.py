@@ -216,3 +216,14 @@ async def test_dedup_no_change_on_unique():
         result = await stage.execute(job)
 
     assert len(result.units) == 2
+
+
+async def test_near_dedup_compares_only_kept_units():
+    """B replaces A. C is close to A but not to B, so C stays: nothing kept says what C says."""
+    a, b, c = (_make_unit(t, confidence=p) for t, p in (("A", 0.5), ("B", 0.9), ("C", 0.4)))
+    turn = np.radians([0.0, 25.0, -25.0])  # cos(25) = 0.91 to A; cos(50) = 0.64 between B and C
+    stage = DeduplicatorStage()
+    with patch.object(stage, "_encode_units", return_value=np.c_[np.cos(turn), np.sin(turn)]):
+        result = await stage.execute(InsightsJob(corpus_name="t", source_dir="/tmp/t", units=[a, b, c]))
+    assert [u.text for u in result.units] == ["B", "C"]
+    assert result.units[0].cross_references == [a.id]
