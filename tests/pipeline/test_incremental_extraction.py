@@ -6,6 +6,7 @@ stages between them (one unit per ingested source, with a random ID as in produc
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -475,3 +476,104 @@ async def test_resume_from_an_older_dedup_checkpoint_does_not_claim_nothing_was_
                                                    units=[unit]), corpus.out / "c")
     await corpus.process(queued=False)
     assert "absorbed_sources" not in corpus.output()["summary"]
+
+
+# ---- a stopped run resumes only over the files it read ----
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "remove"])
+async def test_a_stopped_run_does_not_resume_over_changed_sources(corpus: Corpus, change: str) -> None:
+    corpus.write("a", "alpha")
+    corpus.write("b", "beta")
+    corpus.units.crash = True
+    with pytest.raises(RuntimeError):
+        await corpus.process(queued=False)
+    corpus.units.crash = False
+    if change == "edit":
+        corpus.write("a", "alpha two")
+    elif change == "add":
+        corpus.write("c", "gamma")
+    else:
+        (corpus.src / "b.xml").unlink()
+
+    await corpus.process(queued=False)
+
+    assert set(corpus.ids()) == {"edit": {"alpha two", "beta"}, "add": {"alpha", "beta", "gamma"},
+                                 "remove": {"alpha"}}[change]
+    assert "sources_sha256" not in json.dumps(corpus.output())
+
+
+async def test_a_stopped_run_never_replays_into_another_folder(corpus: Corpus, tmp_path: Path) -> None:
+    corpus.write("a", "alpha")
+    corpus.units.crash = True
+    with pytest.raises(RuntimeError):
+        await corpus.process(queued=False)
+    corpus.units.crash = False
+    corpus.src = tmp_path / "other"
+    corpus.src.mkdir()
+    corpus.write("b", "beta")
+
+    await corpus.process(queued=False)
+
+    assert set(corpus.ids()) == {"beta"}
+
+
+# ---- a source that gives no text is reported, and tried again ----
+
+
+async def test_sources_that_give_no_text_are_named(corpus: Corpus) -> None:
+    corpus.write("a", "alpha")
+    (corpus.src / "broken.xml").write_text("<r>cut off", encoding="utf-8")
+    (corpus.src / "blank.xml").write_text("<r> </r>", encoding="utf-8")
+    (corpus.src / "sub").mkdir()
+    (corpus.src / "sub" / "sheet.xlsx").write_bytes(b"PK\x03\x04 not a workbook")
+    (corpus.src / "cut.csv").write_bytes(b"first row,1\n" * 2000 + b"x" * 200_000 + b",2\n")
+
+    await corpus.process()
+
+    assert corpus.documents() == ["a.xml"]
+    assert corpus.output()["summary"]["failed_sources"] == {
+        "blank.xml": "no text could be read",
+        "broken.xml": "could not be read (XMLSyntaxError)",
+        "cut.csv": "no text could be read",
+        "sub/sheet.xlsx": "no text could be read",
+    }
+
+    corpus.write("broken", "beta")  # repaired
+    for name in ("blank.xml", "cut.csv", "sub/sheet.xlsx"):
+        (corpus.src / name).unlink()
+    await corpus.process()
+    assert set(corpus.ids()) == {"alpha", "beta"}
+    assert "failed_sources" not in corpus.output()["summary"]
+
+
+async def test_a_source_name_that_is_not_utf8_does_not_lose_the_run(corpus: Corpus) -> None:
+    corpus.write("a", "alpha")
+    try:
+        (corpus.src / os.fsdecode(b"caf\xe9.xml")).write_text("<r>beta</r>", encoding="utf-8")
+    except OSError:
+        pytest.skip("this file system takes UTF-8 names only")
+
+    await corpus.process()
+
+    assert set(corpus.ids()) == {"alpha"}
+    assert list(corpus.output()["summary"]["failed_sources"]) == [r"caf\udce9.xml"]
+
+
+def test_the_extract_command_lists_sources_it_could_not_read(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from click.testing import CliRunner
+
+    from folio_insights.cli import cli
+
+    async def fake_run(self, source_dir, corpus_name=None, resume=True, **kw):  # noqa: ANN001, ANN003, ANN202
+        return InsightsJob(corpus_name="c", source_dir=source_dir,
+                           metadata={"failed_sources": {"scan.pdf": "no text could be read"}})
+
+    corpus.write("a", "alpha")
+    monkeypatch.setattr(PipelineOrchestrator, "run", fake_run)
+    monkeypatch.setenv("FOLIO_INSIGHTS_QUEUE_DB", str(corpus.tmp / "q.sqlite3"))
+    result = CliRunner().invoke(cli, ["extract", str(corpus.src), "-c", "c", "-o", str(corpus.out)])
+    assert result.exit_code == 0, result.output
+    assert "Files not read:   1\n  scan.pdf: no text could be read\n" in result.output

@@ -123,7 +123,7 @@ def merge_run_evidence(
                            carried_ids) if ran else old.get("folio_tagger")
     if tagger:
         merged["folio_tagger"] = tagger
-    if llm := _merge_llm(new.get("llm") or {}, old.get("llm") or {}):
+    if llm := merge_llm_usage(new.get("llm") or {}, old.get("llm") or {}):
         merged["llm"] = llm
     if failures := _merge_failures(new.get("llm_failures") or {}, old.get("llm_failures") or {},
                                    carried_ids):
@@ -158,7 +158,7 @@ def _merge_tagger(new: dict, old: dict, carried_ids: set[str]) -> dict[str, Any]
     return merged
 
 
-def _merge_llm(new: dict, old: dict) -> dict[str, Any]:
+def merge_llm_usage(new: dict, old: dict) -> dict[str, Any]:
     if not new or not old:
         return new or old
     routes: dict[tuple, dict[str, int]] = defaultdict(lambda: defaultdict(int))

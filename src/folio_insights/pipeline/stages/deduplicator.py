@@ -191,6 +191,8 @@ class DeduplicatorStage(InsightsPipelineStage):
                     )
                     remove_indices.add(dup_idx)
                     removed_count += 1
+                    if dup_idx == i:
+                        break  # a removed unit no longer stands for any other
 
         if atomic_groups:
             self._record_atomic_neighbors(units, embeddings, atomic_groups, remove_indices)

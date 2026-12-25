@@ -23,6 +23,7 @@
 	const statusOptions = [
 		{ id: 'unreviewed', label: 'Unreviewed' },
 		{ id: 'approved', label: 'Approved' },
+		{ id: 'edited', label: 'Edited' },
 		{ id: 'rejected', label: 'Rejected' },
 	];
 
