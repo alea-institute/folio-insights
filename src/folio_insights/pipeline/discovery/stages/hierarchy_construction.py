@@ -69,10 +69,10 @@ class HierarchyConstructionStage(DiscoveryStage):
             task.metadata["knowledge_unit_ids"] = [
                 uid for uid in prior.links.get(task.id, []) if uid in unit_ids]
         tasks, merged_paths, deleted_unit_ids = self._candidates_to_tasks(
-            job.task_candidates, job.corpus_name, locked, prior)
+            job.task_candidates, job.corpus_name, locked, prior, unit_ids)
         # Later stages may not change, or merge away, a task somebody decided.
         locked_ids |= {t.id for t in tasks if t.review_status == "rejected"}
-        job.metadata["locked_task_ids"] = sorted(locked_ids)
+        job.metadata["locked_task_ids"] = sorted(locked_ids | {t.id for t in prior.shaped})
 
         # 2. Build parent-child relationships from heading paths
         self._build_heading_hierarchy(tasks, locked_ids, merged_paths)
@@ -94,10 +94,11 @@ class HierarchyConstructionStage(DiscoveryStage):
             tasks, job.knowledge_units, task_unit_links, unit_task_links, deleted_unit_ids
         )
 
-        # A decided task keeps the units it had, so its strays are linked before step 6.
+        # A decided or shaped task keeps the units it had, so its strays are linked before step 6.
         claimed = {uid for c in job.task_candidates for uid in c.knowledge_unit_ids}
         orphan_unit_ids = list(dict.fromkeys(orphan_unit_ids + [
-            uid for task_id in locked for uid in task_unit_links.get(task_id, [])
+            uid for task_id in [*locked, *(t.id for t in prior.shaped)]
+            for uid in task_unit_links.get(task_id, [])
             if uid not in claimed]))
         for task in tasks:
             task.has_orphans = not set(orphan_unit_ids).isdisjoint(
@@ -145,8 +146,10 @@ class HierarchyConstructionStage(DiscoveryStage):
         corpus_name: str,
         locked: dict[str, DiscoveredTask],
         prior: PriorDecisions,
+        unit_ids: set[str],
     ) -> tuple[list[DiscoveredTask], dict[tuple[str, ...], str], set[str]]:
-        """Convert TaskCandidates to DiscoveredTasks, one per label, plus every locked task.
+        """Convert TaskCandidates to DiscoveredTasks, one per label, plus every locked task and
+        every other task a reviewer shaped.
 
         A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
         units and nothing else. A deleted label makes no task, and a merged one passes its units
@@ -206,6 +209,11 @@ class HierarchyConstructionStage(DiscoveryStage):
         for task_id, task in locked.items():
             tasks.setdefault(task_id, task)
         merged_paths: dict[tuple[str, ...], str] = {}
+        claimed = {uid for candidate in candidates for uid in candidate.knowledge_unit_ids}
+        for task in prior.shaped:
+            held = [uid for uid in prior.links.get(task.id, [])
+                    if uid in unit_ids and uid not in claimed]
+            _add_units(tasks.setdefault(task.id, task), held)  # maybe its heading is gone
         for target, candidate in passed_on:
             if target in tasks:
                 _add_units(tasks[target], candidate.knowledge_unit_ids)

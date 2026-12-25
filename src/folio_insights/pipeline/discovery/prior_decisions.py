@@ -32,6 +32,9 @@ class PriorDecisions(BaseModel):
 
     #: Approved and edited tasks: later stages must not change them.
     locked: list[DiscoveredTask] = Field(default_factory=list)
+    #: Other tasks a reviewer shaped: rejected, moved, or the target of a merge. They stay in the
+    #: corpus when the source drops their heading, and keep each unit no other heading claims.
+    shaped: list[DiscoveredTask] = Field(default_factory=list)
     #: Label key -> ID of every stored task a run may find again.
     known: dict[str, str] = Field(default_factory=dict)
     rejected: list[str] = Field(default_factory=list)
@@ -45,7 +48,7 @@ class PriorDecisions(BaseModel):
     merged: dict[str, str] = Field(default_factory=dict)
     #: Task ID -> the parent it keeps: a reviewer moved it there, or rejected it there.
     moved: dict[str, str] = Field(default_factory=dict)
-    #: Locked task ID -> units linked to it.
+    #: ID of a locked or shaped task -> units linked to it.
     links: dict[str, list[str]] = Field(default_factory=dict)
 
     def decisions(self) -> dict:
@@ -118,13 +121,16 @@ async def load_prior_decisions(db_path: Path | None, corpus_name: str) -> PriorD
         for row in findable:
             if row[column]:
                 prior.known.setdefault(label_key(row[column]), row["task_id"])
+    touched = {edit["source_task_id"] if edit["edit_type"] == "move" else edit["target_task_id"]
+               for edit in edits if edit["edit_type"] in ("move", "merge")}
     for row in rows:
         if row["status"] == "rejected":
             prior.rejected.append(row["task_id"])
             if row["parent_task_id"] in stored:
                 prior.moved[row["task_id"]] = row["parent_task_id"]
-        elif row["status"] in ("approved", "edited"):
-            prior.locked.append(DiscoveredTask(
+        if row["status"] != "unreviewed" or row["task_id"] in touched:
+            group = prior.locked if row["status"] in ("approved", "edited") else prior.shaped
+            group.append(DiscoveredTask(
                 id=row["task_id"],
                 label=row["edited_label"] or row["label"],
                 folio_iri=row["folio_iri"],
