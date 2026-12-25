@@ -42,8 +42,9 @@
 	let createError = $state('');
 	let shortcutsRef: KeyboardShortcuts | undefined = $state();
 
+	// An export takes edited tasks too: the reviewer kept them under a corrected label.
 	let hasApprovedTasks = $derived(
-		$taskTreeData.some((n) => n.is_task && n.review_status === 'approved')
+		$taskTreeData.some((n) => n.is_task && ['approved', 'edited'].includes(n.review_status))
 	);
 
 	const LEFT_MIN = 280;
