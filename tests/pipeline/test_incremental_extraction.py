@@ -526,7 +526,7 @@ async def test_sources_that_give_no_text_are_named(corpus: Corpus) -> None:
     (corpus.src / "blank.xml").write_text("<r> </r>", encoding="utf-8")
     (corpus.src / "sub").mkdir()
     (corpus.src / "sub" / "sheet.xlsx").write_bytes(b"PK\x03\x04 not a workbook")
-    (corpus.src / "cut.csv").write_bytes(b"first row,1\n" * 2000 + b"bad \xff row,2\n")
+    (corpus.src / "cut.csv").write_bytes(b"first row,1\n" * 2000 + b"x" * 200_000 + b",2\n")
 
     await corpus.process()
 

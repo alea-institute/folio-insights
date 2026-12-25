@@ -27,6 +27,7 @@ from folio_insights.pipeline.stages.base import InsightsJob, InsightsPipelineSta
 from folio_insights.services.bridge.ingestion_bridge import IngestionBridge
 from folio_insights.services.bridge.mapper_bridge import MapperBridge
 from folio_insights.services.corpus_registry import CorpusRegistry
+from folio_insights.services.source_text import read_source_text
 
 logger = logging.getLogger(__name__)
 
@@ -376,10 +377,7 @@ class IngestionStage(InsightsPipelineStage):
                     if not elements:
                         if ext == ".md":
                             # Markdown is text on disk: re-read it to recover heading levels.
-                            raw_content = file_path.read_text(
-                                encoding="utf-8", errors="replace"
-                            )
-                            elements = _parse_markdown_elements(raw_content)
+                            elements = _parse_markdown_elements(read_source_text(file_path))
                         else:
                             # Use the text the bridge extracted, never the raw file: a binary
                             # container (.docx is a ZIP, .pdf) read as text yields container

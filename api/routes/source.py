@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Query
 
 from api.auth import WRITE_GUARD
+from folio_insights.services.source_text import read_source_text
 
 router = APIRouter(dependencies=WRITE_GUARD)
 
@@ -66,7 +67,7 @@ async def get_source(
         }
 
     try:
-        content = source_path.read_text(encoding="utf-8", errors="replace")
+        content = read_source_text(source_path)
     except Exception:
         return {
             "found": False,
