@@ -785,3 +785,23 @@ async def test_authored_semantic_edges_are_pinned_to_extraction_and_survive_judg
     second = await execute(setup_run, equivalences=edges)
     assert second.run_id == first.run_id and second.status == "complete"
     assert second.scores["micro"]["propositions"]["precision"] == 1
+
+
+class IncompleteCoverageJudge(FakeJudge):
+    """Says the candidate leaves something out, without saying where."""
+
+    def judge(self, packet, **kwargs):
+        result = super().judge(packet, **kwargs)
+        return result.model_copy(update={"judgments": tuple(
+            verdict.model_copy(update={"verdict": "wrong", "reason": "Several propositions are missing."})
+            if item.kind == "omission" else verdict
+            for item, verdict in zip(packet.items, result.judgments, strict=True))})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("judges", [("codex",), ("codex", "claude")])
+async def test_a_source_judged_incomplete_goes_to_adjudication(setup_run, judges):
+    result = await execute(setup_run, **{p: IncompleteCoverageJudge(p) for p in judges})
+    assert result.status == "adjudication"
+    found = [a for a in result.adjudication if "unlocated-omission" in a["reasons"]]
+    assert sorted(a["provider"] for a in found) == sorted(judges)
