@@ -9,6 +9,7 @@
 		selectCorpus,
 		clearCorpusError,
 	} from '$lib/stores/corpus';
+	import { readableError } from '$lib/stores/notice';
 	import type { CorpusInfo } from '$lib/api/client';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 
@@ -17,6 +18,8 @@
 	let deleteTarget = $state<CorpusInfo | null>(null);
 	let creating = $state(false);
 	let createError = $state('');
+	let deleting = $state(false);
+	let deleteError = $state('');
 
 	async function handleCreate(value?: string) {
 		if (!value) {
@@ -31,7 +34,7 @@
 			showCreateDialog = false;
 			createError = '';
 		} else {
-			createError = $corpusError || 'Failed to create corpus. Is the API server running?';
+			createError = `Corpus not created. ${readableError($corpusError ?? '')}`;
 		}
 	}
 
@@ -49,15 +52,19 @@
 	}
 
 	async function handleDeleteConfirm() {
-		if (deleteTarget) {
-			await deleteCorpus(deleteTarget.id);
-		}
-		showDeleteDialog = false;
-		deleteTarget = null;
+		if (!deleteTarget) return;
+		deleting = true;
+		deleteError = '';
+		const deleted = await deleteCorpus(deleteTarget.id);
+		deleting = false;
+		if (deleted) handleDeleteDismiss();
+		else deleteError = `Corpus not deleted. ${readableError($corpusError ?? '')}`;
 	}
 
 	function handleDeleteDismiss() {
 		showDeleteDialog = false;
+		deleteError = '';
+		clearCorpusError();
 		deleteTarget = null;
 	}
 
@@ -162,6 +169,7 @@
 	inputPlaceholder="Enter a name for the new corpus"
 	inputValidation={validateCorpusName}
 	loading={creating}
+	busyLabel="Creating..."
 	errorMessage={createError}
 	onconfirm={handleCreate}
 	ondismiss={handleCreateDismiss}
@@ -177,6 +185,9 @@
 	confirmLabel="Delete Corpus"
 	dismissLabel="Keep Corpus"
 	variant="destructive"
+	loading={deleting}
+	busyLabel="Deleting..."
+	errorMessage={deleteError}
 	onconfirm={handleDeleteConfirm}
 	ondismiss={handleDeleteDismiss}
 />

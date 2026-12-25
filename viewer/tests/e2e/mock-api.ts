@@ -7,7 +7,7 @@ export interface Call {
 	query: URLSearchParams;
 	body: any;
 }
-/** What a test answers with; `undefined` means the default answer. */
+/** What a test answers with; `undefined` means the default answer, status 0 an unreachable server. */
 export type Answer = { status?: number; json?: unknown; delay?: number } | undefined;
 
 export const unit = (id: string, over: object = {}) => ({
@@ -43,6 +43,9 @@ function defaultAnswer({ path, query, body }: Call): unknown {
 	const [, taskPath] = path.match(/^\/corpus\/[^/]+\/(.*)$/) ?? [];
 	if (taskPath === 'tasks/tree') {
 		return [task('T1', { children: [task('T1a', { parent_id: 'T1', depth: 1 })] }), task('T2')];
+	}
+	if (path.startsWith('/corpora/') && path.endsWith('/files')) {
+		return [{ filename: `${path.split('/')[2]}.md`, size_bytes: 10, format: 'md' }];
 	}
 	if (taskPath === 'tasks/bulk-approve') return { approved_count: 2, task_ids: [] };
 	if (taskPath === 'tasks' && body) return taskDetail('new', { label: body.label, is_manual: true });
@@ -87,6 +90,7 @@ export async function mockApi(page: Page, answer: (call: Call) => Answer = () =>
 		calls.push(call);
 		const reply = answer(call) ?? { json: defaultAnswer(call) };
 		if (reply.delay) await new Promise((done) => setTimeout(done, reply.delay));
+		if (reply.status === 0) return route.abort();
 		await route.fulfill({ status: reply.status ?? 200, json: reply.json ?? null }).catch(() => {});
 	});
 	return calls;

@@ -4,6 +4,7 @@
 	import { confidenceFilter } from '$lib/stores/tree';
 	import { reviewStats, refreshStats } from '$lib/stores/review';
 	import { corpora, selectedCorpus, loadCorpora } from '$lib/stores/corpus';
+	import { clearNotice, notice } from '$lib/stores/notice';
 	import NavTabs from '$lib/components/NavTabs.svelte';
 	import OperatorTokenSettings from '$lib/components/OperatorTokenSettings.svelte';
 
@@ -139,6 +140,14 @@
 			</div>
 		{/if}
 	</header>
+	<div role="alert">
+		{#if $notice}
+			<div class="notice">
+				<span>{$notice}</span>
+				<button onclick={clearNotice} aria-label="Dismiss message">Dismiss</button>
+			</div>
+		{/if}
+	</div>
 	<main class="main-content" id="main-content" tabindex="-1">
 		{@render children()}
 	</main>
@@ -259,6 +268,23 @@
 
 	.settings-btn:hover {
 		color: var(--text);
+	}
+
+	.notice {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--md);
+		padding: var(--sm) var(--md);
+		background: var(--surface2);
+		border-bottom: 2px solid var(--red);
+		font-size: 14px;
+	}
+
+	.notice button {
+		flex-shrink: 0;
+		padding: var(--xs) var(--sm);
+		color: var(--accent);
 	}
 
 	.main-content {

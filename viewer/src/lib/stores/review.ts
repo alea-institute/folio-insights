@@ -3,12 +3,18 @@
  */
 import { writable, get } from 'svelte/store';
 import {
+	fetchTree,
 	fetchUnits,
+	bulkApprove,
 	reviewUnit as apiReviewUnit,
 	fetchStats,
 	type KnowledgeUnitResponse,
 	type ReviewStats,
 } from '$lib/api/client';
+import { newestLoad } from '$lib/latest';
+import { isSelected, onCorpusChange } from './corpus';
+import { clearNotice, reportFailure } from './notice';
+import { confidenceFilter, selectedConcept, treeData } from './tree';
 
 /** Knowledge units for the currently selected concept. */
 export const units = writable<KnowledgeUnitResponse[]>([]);
@@ -40,6 +46,32 @@ export const announcement = writable<string>('');
 // Actions
 // ---------------------------------------------------------------------------
 
+const treeLoad = newestLoad();
+const unitsLoad = newestLoad();
+const statsLoad = newestLoad();
+
+onCorpusChange(() => {
+	treeLoad();
+	unitsLoad();
+	statsLoad();
+	treeData.set([]);
+	selectedConcept.set(null);
+	units.set([]);
+	selectedUnit.set(null);
+	reviewStats.set(null);
+	editorOpen.set(false);
+	loading.set(false);
+});
+
+/** Load a corpus's concept tree. False when it failed or a newer load replaced it. */
+export async function loadTree(corpus: string): Promise<boolean> {
+	const isNewest = treeLoad();
+	const result = await fetchTree(corpus);
+	if (!isNewest()) return false;
+	treeData.set('error' in result ? [] : result);
+	return !('error' in result);
+}
+
 /**
  * Load knowledge units for a concept and confidence filter, updating stores.
  */
@@ -48,8 +80,10 @@ export async function loadUnits(
 	conceptIri?: string,
 	confidence?: string
 ): Promise<void> {
+	const isNewest = unitsLoad();
 	loading.set(true);
 	const result = await fetchUnits(corpus, conceptIri, confidence);
+	if (!isNewest()) return;
 	if ('error' in result) {
 		units.set([]);
 	} else {
@@ -66,6 +100,7 @@ export async function loadUnits(
 
 /**
  * Submit a review decision and update the local store optimistically.
+ * False when it was not saved: the unit goes back to what it was and the page says why.
  */
 export async function submitReview(
 	unitId: string,
@@ -73,7 +108,8 @@ export async function submitReview(
 	corpus: string,
 	editedText?: string,
 	note?: string
-): Promise<void> {
+): Promise<boolean> {
+	const before = get(units).find((u) => u.id === unitId);
 	// Optimistic update
 	units.update((list) =>
 		list.map((u) =>
@@ -85,27 +121,50 @@ export async function submitReview(
 
 	const result = await apiReviewUnit(unitId, status, corpus, editedText, note);
 	if ('error' in result) {
-		// Revert on failure -- refetch
-		await loadUnits(corpus);
-	} else {
-		// Update with server response
+		if (before && isSelected(corpus)) units.update((list) => list.map((u) => (u.id === unitId ? before : u)));
+		reportFailure(status === 'edited' ? 'Edit not saved.' : 'Decision not saved.', result.error);
+		return false;
+	}
+	// Update with server response
+	if (isSelected(corpus)) {
 		units.update((list) => list.map((u) => (u.id === unitId ? result : u)));
 		selectedUnit.update((su) => (su?.id === unitId ? result : su));
 	}
+	clearNotice();
 
 	// Announce for screen readers
 	announcement.set(`Unit ${status}`);
 
 	// Refresh stats
+	if (isSelected(corpus)) await refreshStats(corpus);
+	return true;
+}
+
+/** Approve every high-confidence unit nobody has decided on, then show the result. */
+export async function approveAllHigh(corpus: string): Promise<void> {
+	const result = await bulkApprove(corpus, undefined, 0.8);
+	if ('error' in result) {
+		reportFailure('Units not approved.', result.error);
+		return;
+	}
+	clearNotice();
+	announcement.set(`${result.approved_count} units approved`);
+	if (!isSelected(corpus)) return;
 	await refreshStats(corpus);
+	const concept = get(selectedConcept);
+	if (concept) {
+		const band = get(confidenceFilter);
+		await loadUnits(corpus, concept.iri, band === 'all' ? undefined : band);
+	}
 }
 
 /**
  * Refresh review statistics from the API.
  */
 export async function refreshStats(corpus: string): Promise<void> {
+	const isNewest = statsLoad();
 	const result = await fetchStats(corpus);
-	if (!('error' in result)) {
+	if (isNewest() && !('error' in result)) {
 		reviewStats.set(result);
 	}
 }

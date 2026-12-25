@@ -18,6 +18,7 @@
 		flagFilter,
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
+	import { clearNotice, readableError, reportFailure } from '$lib/stores/notice';
 	import { createTask, bulkApproveTasks } from '$lib/api/client';
 	import { isClaimed, isTyping } from '$lib/shortcuts';
 	import type { TaskTreeNode } from '$lib/api/client';
@@ -38,6 +39,7 @@
 	let showDashboard = $state(false);
 	let showManualTaskDialog = $state(false);
 	let showExportDialog = $state(false);
+	let createError = $state('');
 	let shortcutsRef: KeyboardShortcuts | undefined = $state();
 
 	let hasApprovedTasks = $derived(
@@ -98,18 +100,24 @@
 	async function handleCreateTask(label: string, parentTaskId: string | null, taskType: string) {
 		if (!corpusId) return;
 		const result = await createTask(corpusId, label, undefined, parentTaskId ?? undefined);
-		if (!('error' in result)) {
-			$taskAnnouncement = `Task "${label}" created.`;
-			showManualTaskDialog = false;
-			const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
-			await loadTaskTree(corpusId, mode);
+		if ('error' in result) {
+			createError = `Task not created. ${readableError(result.error)}`;
+			return;
 		}
+		createError = '';
+		$taskAnnouncement = `Task "${label}" created.`;
+		showManualTaskDialog = false;
+		const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
+		await loadTaskTree(corpusId, mode);
 	}
 
 	async function handleBulkApprove() {
 		if (!corpusId) return;
 		const result = await bulkApproveTasks(corpusId, undefined, 0.7);
-		if (!('error' in result)) {
+		if ('error' in result) {
+			reportFailure('Tasks not approved.', result.error);
+		} else {
+			clearNotice();
 			$taskAnnouncement = `${result.approved_count} high-confidence tasks approved.`;
 			const mode = $taskTreeMode === 'tasks_only' ? 'tasks_only' : undefined;
 			await loadTaskTree(corpusId, mode);
@@ -288,7 +296,7 @@
 				</svg>
 				Export
 			</button>
-			<button class="new-task-btn" onclick={() => (showManualTaskDialog = true)} aria-label="Create new task">
+			<button class="new-task-btn" onclick={() => { createError = ''; showManualTaskDialog = true; }} aria-label="Create new task">
 				<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2">
 					<path d="M6 1v10M1 6h10" />
 				</svg>
@@ -359,6 +367,7 @@
 <ManualTaskDialog
 	open={showManualTaskDialog}
 	treeNodes={$taskTreeData}
+	errorMessage={createError}
 	oncreate={handleCreateTask}
 	ondismiss={() => (showManualTaskDialog = false)}
 />
