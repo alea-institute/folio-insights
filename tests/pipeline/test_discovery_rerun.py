@@ -174,3 +174,39 @@ def test_the_command_says_when_it_reused_a_run(tmp_path: Path, monkeypatch) -> N
                for extra in ([], [], ["--no-resume"])]
     assert [r.exit_code for r in outputs] == [0, 0, 0], outputs[0].output
     assert [note in r.output for r in outputs] == [False, True, False]
+
+
+def test_the_threshold_options_reach_the_stages(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
+    from click.testing import CliRunner
+
+    from folio_insights.cli import cli
+
+    Corpus(tmp_path).extract("a")
+    seen: dict[str, float] = {}
+
+    async def fake_run(self, corpus_name, resume=True):  # noqa: ANN001, ANN202
+        stages = {s.name: s for s in self._stages}
+        seen["cluster"] = stages["content_clustering"]._distance_threshold
+        seen["contradiction"] = stages["contradiction_detection"]._threshold
+        raise FileNotFoundError("stop here")
+
+    monkeypatch.setattr(TaskDiscoveryOrchestrator, "run", fake_run)
+    args = ["discover", "c", "-o", str(tmp_path)]
+    CliRunner().invoke(cli, [*args, "--cluster-threshold", "0.3", "--contradiction-threshold", "0.9"])
+    assert seen == {"cluster": 0.3, "contradiction": 0.9}
+    CliRunner().invoke(cli, args)
+    assert seen == {"cluster": 0.5, "contradiction": 0.7}
+
+
+async def test_another_threshold_is_another_run(corpus: Corpus) -> None:
+    async def discover(**thresholds: float) -> list[int]:
+        run = TaskDiscoveryOrchestrator(corpus.settings, db_path=corpus.db, stages=corpus.stages,
+                                        **thresholds)
+        await run.run("c")
+        return corpus.runs()
+
+    assert await corpus.discover() == ["a"]
+    assert await discover(cluster_threshold=0.5) == [1, 1]  # the default: the same run
+    assert await discover(cluster_threshold=0.3) == [2, 2]
+    assert await discover(cluster_threshold=0.3) == [2, 2]
+    assert await discover(contradiction_threshold=0.9) == [3, 3]

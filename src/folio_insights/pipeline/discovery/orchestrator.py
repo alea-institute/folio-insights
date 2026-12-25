@@ -53,9 +53,17 @@ def _discovery_checkpoint_dir(output_dir: Path, checkpoint_dir: Path | None) -> 
     return Path(output_dir) / "discovery_checkpoints"
 
 
-def _inputs_digest(units: list[dict], prior: PriorDecisions) -> str:
-    """Identify what a discovery run reads: the extracted units and the reviewer's decisions."""
-    body = json.dumps([units, prior.decisions()], sort_keys=True)
+DEFAULT_THRESHOLDS = {"cluster": 0.5, "contradiction": 0.7}
+
+
+def _inputs_digest(units: list[dict], prior: PriorDecisions, thresholds: dict[str, float]) -> str:
+    """Identify what a discovery run reads: the extracted units, the reviewer's decisions, and
+    the thresholds. Default thresholds add nothing, so runs saved before they counted still match.
+    """
+    parts: list[object] = [units, prior.decisions()]
+    if thresholds != DEFAULT_THRESHOLDS:
+        parts.append(thresholds)
+    body = json.dumps(parts, sort_keys=True)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
@@ -176,8 +184,12 @@ class TaskDiscoveryOrchestrator:
         settings: Settings,
         db_path: Path | None = None,
         stages: list[DiscoveryStage] | None = None,
+        *,
+        cluster_threshold: float = DEFAULT_THRESHOLDS["cluster"],
+        contradiction_threshold: float = DEFAULT_THRESHOLDS["contradiction"],
     ) -> None:
         self.settings = settings
+        self._thresholds = {"cluster": cluster_threshold, "contradiction": contradiction_threshold}
         self._db_path = db_path  # Path to SQLite DB; None = no decision persistence
         #: Whether the last :meth:`run` returned the finished result of an identical run.
         self.reused = False
@@ -213,11 +225,11 @@ class TaskDiscoveryOrchestrator:
         # before it.
         return [
             HeadingAnalysisStage(),
-            ContentClusteringStage(),
+            ContentClusteringStage(distance_threshold=self._thresholds["cluster"]),
             FolioMappingStage(),
             HierarchyConstructionStage(),
             CrossSourceMergingStage(),
-            ContradictionDetectionStage(),
+            ContradictionDetectionStage(self._thresholds["contradiction"]),
         ]
 
     async def run(
@@ -267,7 +279,7 @@ class TaskDiscoveryOrchestrator:
         pre_run_task_ids = {t.id for t in approved_tasks}
         pre_run_tasks = {t.id: t for t in approved_tasks}
 
-        inputs = _inputs_digest(data.get("units", []), prior)
+        inputs = _inputs_digest(data.get("units", []), prior, self._thresholds)
         db_path = self._db_path or (corpus_dir / "review.db")
         self.reused = False
         if checkpoint_dir is None:
