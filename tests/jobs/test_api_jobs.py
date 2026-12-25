@@ -278,6 +278,58 @@ async def test_force_while_a_job_is_active_is_an_explicit_conflict(client, isola
     assert registry.exists()  # nothing was cleared under the running job
 
 
+async def test_replayed_or_refused_force_keeps_the_manifest(client, isolated) -> None:
+    corpus = await _corpus(client)
+    manifest = isolated / corpus / f"corpus-{corpus}.json"
+    url = f"/api/v1/corpus/{corpus}/process?force=true"
+    headers = {"X-LLM-API-Key": KEY, "Idempotency-Key": "once"}
+    first = await client.post(url, headers=headers)
+    runtime = get_runtime()
+    lease = runtime.queue.lease(runtime.owner)
+    runtime.queue.complete(lease)
+    manifest.write_text("{}")  # what the finished job recorded
+
+    replay = await client.post(url, headers=headers)
+    assert replay.json()["duplicate"] and replay.json()["queue_job_id"] == first.json()["queue_job_id"]
+    assert manifest.exists()  # no new job runs, so nothing may be cleared
+
+    refused = await client.post(url, json={"llm_provider": "ollama"})
+    assert refused.status_code == 403 and manifest.exists()
+
+
+@pytest.mark.parametrize(("force", "resumed", "kept"), [
+    (True, False, False), (True, True, True), (False, False, True)],
+    ids=["force", "force-resumed", "plain"])
+async def test_forced_job_clears_the_manifest_once(
+    client, isolated, monkeypatch, force: bool, resumed: bool, kept: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from api.services.pipeline_runner import job_checkpoint_dir, run_extraction_job
+    from folio_insights.pipeline.orchestrator import PipelineOrchestrator
+
+    corpus = await _corpus(client)
+    manifest = isolated / corpus / f"corpus-{corpus}.json"
+    manifest.write_text("{}")
+    sub = await client.post(f"/api/v1/corpus/{corpus}/process", params={"force": force},
+                            headers={"X-LLM-API-Key": KEY})
+    job = get_runtime().queue.get(sub.json()["queue_job_id"])
+    if resumed:  # an earlier attempt already read every source
+        checkpoints = job_checkpoint_dir(isolated / corpus, job.id)
+        checkpoints.mkdir(parents=True)
+        (checkpoints / "ingestion.json").write_text("{}")
+    seen = []
+
+    async def run(self, *_a, **_k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        seen.append(manifest.exists())
+        return SimpleNamespace(units=[])
+
+    monkeypatch.setattr(PipelineOrchestrator, "run", run)
+    await run_extraction_job(SimpleNamespace(
+        job=job, payload=job.payload, report=lambda **_: None, checkpoint=lambda: None))
+    assert seen == [kept]
+
+
 async def test_concurrent_resupply_never_wipes_the_winners_key(client) -> None:
     """Review P2-7: a losing re-supply restores the store instead of dropping the key."""
     from api.services.job_manager import resupply_credentials
@@ -292,3 +344,48 @@ async def test_concurrent_resupply_never_wipes_the_winners_key(client) -> None:
         resupply_credentials(stale, "AIzaTestFAKEKEYsecond000000000000000")
     held = runtime.secret_store.get(stale.id)
     assert held is not None and held.get("google").reveal().startswith("AIzaTestFAKEKEYfirst")
+
+
+# ---- deleting a corpus that has a job ----
+
+
+async def _submitted(client: AsyncClient, corpus: str, route: str, headers: dict) -> str:
+    resp = await client.post(f"/api/v1/corpus/{corpus}/{route}",
+                             json={"llm_provider": "google"}, headers=headers)
+    assert resp.status_code == 202, resp.text
+    return resp.json()["queue_job_id"]
+
+
+@pytest.mark.parametrize("route", ["process", "discover"])
+async def test_delete_refuses_while_a_job_is_running(client, isolated, route: str) -> None:
+    """A running job writes its output at the end, which would bring the corpus back."""
+    corpus = await _corpus(client)
+    (isolated / corpus / "extraction.json").write_text('{"units": [{}]}')
+    job_id = await _submitted(client, corpus, route, {"X-LLM-API-Key": KEY})
+    lease = get_runtime().queue.lease(get_runtime().owner)
+    assert lease is not None and lease.job.id == job_id
+
+    resp = await client.delete(f"/api/v1/corpora/{corpus}")
+
+    assert resp.status_code == 409 and job_id in resp.json()["detail"]
+    assert (isolated / corpus / "corpus-meta.json").exists()
+    assert not get_runtime().queue.is_cancel_requested(job_id)  # a refusal changes nothing
+
+    get_runtime().queue.complete(lease)
+    assert (await client.delete(f"/api/v1/corpora/{corpus}")).status_code == 204
+
+
+@pytest.mark.parametrize("headers", [{"X-LLM-API-Key": KEY}, {}], ids=["queued", "paused"])
+async def test_delete_cancels_a_waiting_job(client, isolated, headers: dict) -> None:
+    """Otherwise it would run against a new corpus of the same name."""
+    corpus = await _corpus(client)
+    job_id = await _submitted(client, corpus, "process", headers)
+
+    assert (await client.delete(f"/api/v1/corpora/{corpus}")).status_code == 204
+
+    runtime = get_runtime()
+    assert runtime.queue.get(job_id).status is JobStatus.CANCELLED
+    assert runtime.secret_store.get(job_id) is None
+    assert runtime.queue.lease(runtime.owner) is None
+    await _corpus(client)
+    await _submitted(client, corpus, "process", headers)  # the name is free for a new job
