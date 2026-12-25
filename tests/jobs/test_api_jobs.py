@@ -344,3 +344,48 @@ async def test_concurrent_resupply_never_wipes_the_winners_key(client) -> None:
         resupply_credentials(stale, "AIzaTestFAKEKEYsecond000000000000000")
     held = runtime.secret_store.get(stale.id)
     assert held is not None and held.get("google").reveal().startswith("AIzaTestFAKEKEYfirst")
+
+
+# ---- deleting a corpus that has a job ----
+
+
+async def _submitted(client: AsyncClient, corpus: str, route: str, headers: dict) -> str:
+    resp = await client.post(f"/api/v1/corpus/{corpus}/{route}",
+                             json={"llm_provider": "google"}, headers=headers)
+    assert resp.status_code == 202, resp.text
+    return resp.json()["queue_job_id"]
+
+
+@pytest.mark.parametrize("route", ["process", "discover"])
+async def test_delete_refuses_while_a_job_is_running(client, isolated, route: str) -> None:
+    """A running job writes its output at the end, which would bring the corpus back."""
+    corpus = await _corpus(client)
+    (isolated / corpus / "extraction.json").write_text('{"units": [{}]}')
+    job_id = await _submitted(client, corpus, route, {"X-LLM-API-Key": KEY})
+    lease = get_runtime().queue.lease(get_runtime().owner)
+    assert lease is not None and lease.job.id == job_id
+
+    resp = await client.delete(f"/api/v1/corpora/{corpus}")
+
+    assert resp.status_code == 409 and job_id in resp.json()["detail"]
+    assert (isolated / corpus / "corpus-meta.json").exists()
+    assert not get_runtime().queue.is_cancel_requested(job_id)  # a refusal changes nothing
+
+    get_runtime().queue.complete(lease)
+    assert (await client.delete(f"/api/v1/corpora/{corpus}")).status_code == 204
+
+
+@pytest.mark.parametrize("headers", [{"X-LLM-API-Key": KEY}, {}], ids=["queued", "paused"])
+async def test_delete_cancels_a_waiting_job(client, isolated, headers: dict) -> None:
+    """Otherwise it would run against a new corpus of the same name."""
+    corpus = await _corpus(client)
+    job_id = await _submitted(client, corpus, "process", headers)
+
+    assert (await client.delete(f"/api/v1/corpora/{corpus}")).status_code == 204
+
+    runtime = get_runtime()
+    assert runtime.queue.get(job_id).status is JobStatus.CANCELLED
+    assert runtime.secret_store.get(job_id) is None
+    assert runtime.queue.lease(runtime.owner) is None
+    await _corpus(client)
+    await _submitted(client, corpus, "process", headers)  # the name is free for a new job
