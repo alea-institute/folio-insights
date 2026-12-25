@@ -471,8 +471,14 @@ _LABELED_SET_PATH = pathlib.Path("tests/polysemy/fixtures/labeled_set.json")
     show_default=True,
     help="Labeled-set JSON (format folio-insights/polysemy-labeled-set/v1).",
 )
+@click.option(
+    "--holdout",
+    type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+    help="Score the held-out cases of this split manifest instead. Exits 3 when the embedding "
+         "model is not cached; it never downloads one.",
+)
 @click.option("--json", "as_json", is_flag=True, help="Print the gate and rule breakdown as JSON.")
-def gate_cmd(labeled_set: pathlib.Path, as_json: bool) -> None:
+def gate_cmd(labeled_set: pathlib.Path, holdout: pathlib.Path | None, as_json: bool) -> None:
     """Run the detector over a labeled set and report the PRINCIPLE-06 FP gate.
 
     Read-only: it records no disposition and applies nothing. Rule 4 (known
@@ -485,6 +491,13 @@ def gate_cmd(labeled_set: pathlib.Path, as_json: bool) -> None:
     array denotes no match.
     """
     from folio_insights.polysemy.labeled_set import evaluate_labeled_set, load_labeled_set
+
+    if holdout is not None:
+        source = click.get_current_context().get_parameter_source("labeled_set")
+        if source is not click.core.ParameterSource.DEFAULT:
+            raise click.UsageError("--holdout and --labeled-set are alternatives")
+        _holdout_gate(holdout, as_json)
+        return
 
     evaluation = evaluate_labeled_set(load_labeled_set(labeled_set))
     if as_json:
@@ -507,6 +520,49 @@ def gate_cmd(labeled_set: pathlib.Path, as_json: bool) -> None:
     table.add_row("false negatives", str(evaluation.false_negatives))
     table.add_row("Rule 4 LLM", evaluation.llm_label)
     table.add_row("cases sha256", evaluation.cases_sha256)
+    console.print(table)
+
+
+def _holdout_gate(manifest: pathlib.Path, as_json: bool) -> None:
+    from folio_insights.polysemy.evaluation_set import SplitError, load_evaluation_split
+    from folio_insights.polysemy.holdout_evaluation import (
+        EvaluationUnavailable,
+        evaluate_holdout,
+        load_local_encoder,
+    )
+
+    try:
+        split = load_evaluation_split(manifest)
+        result = evaluate_holdout(split, load_local_encoder()).as_dict()
+    except SplitError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except EvaluationUnavailable as exc:
+        click.echo(f"Unavailable: {exc}. No held-out figure was measured.", err=True)
+        raise SystemExit(3) from exc
+    if as_json:
+        click.echo(json.dumps(result, indent=2, sort_keys=True))
+        return
+
+    gate = result["gate"]
+    table = Table(title="Polysemy gate on held-out cases")
+    table.add_column("Figure")
+    table.add_column("Value")
+    table.add_row("Wilson 95% upper bound (gate)", f"{gate['ci_upper']:.1%} of {gate['n']}")
+    for label, key in (
+        ("homonym false positives", "homonym_false_positives"),
+        ("  outside the whitelist", "homonym_false_positives_outside_whitelist"),
+        ("univocal false positives", "univocal_false_positives"),
+        ("polysemy recall", "polysemy_recall"),
+        ("  where Rule 3 applies", "polysemy_recall_where_rule_3_applies"),
+        ("  where labelers agree", "polysemy_recall_where_labelers_agree"),
+    ):
+        figure = result[key]
+        table.add_row(label, f"{figure['count']}/{figure['of']} ({figure['rate']:.1%})")
+    for name, passed in result["checks"].items():
+        table.add_row(f"check: {name}", "pass" if passed else "fail")
+    table.add_row("status", gate["status"])
+    table.add_row("encoder", result["encoder"])
+    table.add_row("cases sha256", result["holdout_sha256"])
     console.print(table)
 
 
