@@ -4,6 +4,7 @@
 	import { units, selectedUnit, refreshStats, loadUnits } from '$lib/stores/review';
 	import { selectedConcept, confidenceFilter } from '$lib/stores/tree';
 	import { editorOpen } from '$lib/stores/review';
+	import { isSelected } from '$lib/stores/corpus';
 
 	let { unitId, corpus }: { unitId: string; corpus: string } = $props();
 
@@ -29,13 +30,14 @@
 	}
 
 	async function approveAllHigh() {
-		const result = await bulkApprove(corpus, undefined, 0.8);
-		if (!('error' in result)) {
-			await refreshStats(corpus);
+		const target = corpus;
+		const result = await bulkApprove(target, undefined, 0.8);
+		if (!('error' in result) && isSelected(target)) {
+			await refreshStats(target);
 			const concept = $selectedConcept;
 			if (concept) {
 				const conf = $confidenceFilter === 'all' ? undefined : $confidenceFilter;
-				await loadUnits(corpus, concept.iri, conf);
+				await loadUnits(target, concept.iri, conf);
 			}
 		}
 	}

@@ -17,7 +17,7 @@ import {
 	type DiscoveryStatsResponse,
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
-import { onCorpusChange } from './corpus';
+import { isSelected, onCorpusChange } from './corpus';
 
 // ---------------------------------------------------------------------------
 // Tree state
@@ -198,6 +198,7 @@ export async function submitTaskReview(
 		// The reviewer may have moved on while the decision was saved.
 		if (get(selectedTaskId) === taskId) taskDetail.set(result);
 		taskAnnouncement.set(`Task ${status}`);
+		if (!isSelected(corpusId)) return;
 		// Reload tree to reflect review status change
 		const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
 		await loadTaskTree(corpusId, mode);

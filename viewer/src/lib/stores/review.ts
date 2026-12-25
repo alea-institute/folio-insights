@@ -11,7 +11,7 @@ import {
 	type ReviewStats,
 } from '$lib/api/client';
 import { newestLoad } from '$lib/latest';
-import { onCorpusChange } from './corpus';
+import { isSelected, onCorpusChange } from './corpus';
 import { selectedConcept, treeData } from './tree';
 
 /** Knowledge units for the currently selected concept. */
@@ -98,6 +98,7 @@ export async function loadUnits(
 
 /**
  * Submit a review decision and update the local store optimistically.
+ * False when it was not saved; the unit then shows its earlier state again.
  */
 export async function submitReview(
 	unitId: string,
@@ -105,7 +106,8 @@ export async function submitReview(
 	corpus: string,
 	editedText?: string,
 	note?: string
-): Promise<void> {
+): Promise<boolean> {
+	const before = get(units).find((u) => u.id === unitId);
 	// Optimistic update
 	units.update((list) =>
 		list.map((u) =>
@@ -116,20 +118,20 @@ export async function submitReview(
 	);
 
 	const result = await apiReviewUnit(unitId, status, corpus, editedText, note);
-	if ('error' in result) {
-		// Revert on failure -- refetch
-		await loadUnits(corpus);
-	} else {
-		// Update with server response
-		units.update((list) => list.map((u) => (u.id === unitId ? result : u)));
-		selectedUnit.update((su) => (su?.id === unitId ? result : su));
-	}
+	const saved = !('error' in result);
 
 	// Announce for screen readers
-	announcement.set(`Unit ${status}`);
+	announcement.set(saved ? `Unit ${status}` : 'Unit not saved. Try again.');
+
+	const shown = saved ? result : before;
+	if (shown && isSelected(corpus)) {
+		units.update((list) => list.map((u) => (u.id === unitId ? shown : u)));
+		selectedUnit.update((su) => (su?.id === unitId ? shown : su));
+	}
 
 	// Refresh stats
-	await refreshStats(corpus);
+	if (isSelected(corpus)) await refreshStats(corpus);
+	return saved;
 }
 
 /**
