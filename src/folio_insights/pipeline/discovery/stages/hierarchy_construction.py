@@ -142,15 +142,15 @@ class HierarchyConstructionStage(DiscoveryStage):
 
         A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
         units and nothing else. A deleted label makes no task, and a merged one passes its units
-        to the task it was merged into. Also returns the heading path of each merged or repeated
-        label, with the task that now stands there: its subsections belong under that task. Last,
-        the units of the deleted tasks.
+        to the task it was merged into. Also returns the heading path of each merged or
+        repeated label, with the task that now stands there: its subsections belong under it.
+        Last, the units of the deleted tasks.
         """
         tasks: dict[str, DiscoveredTask] = {}
         seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, TaskCandidate]] = []
-        deleted_ids = set(prior.deleted_ids)
         deleted_unit_ids: set[str] = set()
+        gone = set(prior.deleted_ids)  # plus tasks known to be deleted by their label only
 
         for candidate in candidates:
             key = label_key(candidate.label)
@@ -164,7 +164,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                 passed_on.append((target, candidate))
                 continue
             if prior.is_deleted(task_id, key):
-                deleted_ids.add(task_id)
+                gone.add(task_id)
                 deleted_unit_ids.update(candidate.knowledge_unit_ids)
                 continue
             if task_id in locked:
@@ -202,7 +202,7 @@ class HierarchyConstructionStage(DiscoveryStage):
             if target in tasks:
                 _add_units(tasks[target], candidate.knowledge_unit_ids)
                 merged_paths[tuple(candidate.heading_path)] = target
-            elif target in deleted_ids:
+            elif target in gone:
                 deleted_unit_ids.update(candidate.knowledge_unit_ids)
         return list(tasks.values()), merged_paths, deleted_unit_ids
 
