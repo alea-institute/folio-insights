@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from api import main as api_main
 from api.main import app
+from api.services.job_manager import reset_runtime
 
 
 # ---------------------------------------------------------------------------
@@ -18,10 +19,14 @@ from api.main import app
 
 
 @pytest.fixture(autouse=True)
-def configure_tmp_output(tmp_path: Path):
+def configure_tmp_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Point the API at a temporary directory for each test."""
+    # Deleting a corpus reads the job queue; never this machine's own.
+    monkeypatch.setenv("FOLIO_INSIGHTS_QUEUE_DB", str(tmp_path / ".queue" / "jobs.sqlite3"))
+    reset_runtime()
     api_main.configure(output_dir=tmp_path)
     yield tmp_path
+    reset_runtime()
 
 
 @pytest.fixture()
