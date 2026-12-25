@@ -20,6 +20,14 @@ export function onCorpusChange(reset: () => void): void {
 	});
 }
 
+/**
+ * Whether a corpus is still the selected one. Ask before reloading after a slow save: the
+ * reviewer may have switched, and a reload would bring the old corpus back.
+ */
+export function isSelected(corpusId: string): boolean {
+	return (get(selectedCorpus)?.id ?? 'default') === corpusId;
+}
+
 /** Loading state for corpus operations. */
 export const corpusLoading = writable<boolean>(false);
 

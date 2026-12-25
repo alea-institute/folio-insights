@@ -179,8 +179,9 @@ async def test_registry_skips_unchanged_original_and_refreshes_changed_source(tm
     registry = CorpusRegistry("legal")
     registry.manifest.documents = first.documents
     registry.save(output_dir / "legal")
+    (output_dir / "legal" / "extraction.json").write_text('{"units": [], "summary": {}}')
     second = await stage.execute(InsightsJob(corpus_name="legal", source_dir=input_dir))
-    assert not second.documents
+    assert second.documents == first.documents  # still part of the corpus, not read again
     assert not second.metadata["ingested"]
     _write_input(original, "Review the amended evidence before trial.")
     third = await stage.execute(InsightsJob(corpus_name="legal", source_dir=input_dir))

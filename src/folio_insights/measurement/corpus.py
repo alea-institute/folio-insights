@@ -590,8 +590,16 @@ def verify(manifest: CorpusManifest, root: Path, *, jurisdiction: str | None = N
         errors.append("duplicate canonical source text in independent groups")
     if any(len(values) > 1 for values in selections.values()):
         errors.append("duplicate retained selection in independent groups")
-    if any(related in groups and related != doc.request.group_id
-           for doc in manifest.documents for related in doc.request.related_group_ids):
+    # A matter is a group a document belongs to or names, or its case or section. Two documents
+    # of one matter could land on both sides of the split.
+    matters: Counter[tuple[str, ...]] = Counter()
+    for doc in manifest.documents:
+        request = doc.request
+        names: list[tuple[str, ...]] = [
+            ("group", group) for group in (request.group_id, *request.related_group_ids)]
+        names.append((request.jurisdiction, request.forum, request.case_section))
+        matters.update({tuple(" ".join(part.split()).casefold() for part in name) for name in names})
+    if any(count > 1 for count in matters.values()):
         errors.append("related documents must share one group and cannot fill independent slots")
     for (_, cell_genre), docs in cells.items():
         if len(docs) != 8 or len({d.request.group_id for d in docs}) != 8:
