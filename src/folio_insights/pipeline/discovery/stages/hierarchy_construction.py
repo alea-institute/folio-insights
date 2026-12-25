@@ -69,7 +69,7 @@ class HierarchyConstructionStage(DiscoveryStage):
         for task in locked.values():
             task.metadata["knowledge_unit_ids"] = [
                 uid for uid in prior.links.get(task.id, []) if uid in unit_ids]
-        tasks, merged_paths = self._candidates_to_tasks(
+        tasks, merged_paths, deleted_unit_ids = self._candidates_to_tasks(
             job.task_candidates, job.corpus_name, locked, prior)
         # Later stages may not change, or merge away, a task somebody decided.
         locked_ids |= {t.id for t in tasks if t.review_status == "rejected"}
@@ -92,7 +92,7 @@ class HierarchyConstructionStage(DiscoveryStage):
 
         # 6. Assign orphan units to nearest task
         orphan_unit_ids = self._assign_orphan_units(
-            tasks, job.knowledge_units, task_unit_links, unit_task_links
+            tasks, job.knowledge_units, task_unit_links, unit_task_links, deleted_unit_ids
         )
 
         # 7. Group knowledge units by type under each task
@@ -137,17 +137,20 @@ class HierarchyConstructionStage(DiscoveryStage):
         corpus_name: str,
         locked: dict[str, DiscoveredTask],
         prior: PriorDecisions,
-    ) -> tuple[list[DiscoveredTask], dict[tuple[str, ...], str]]:
+    ) -> tuple[list[DiscoveredTask], dict[tuple[str, ...], str], set[str]]:
         """Convert TaskCandidates to DiscoveredTasks, one per label, plus every locked task.
 
         A label stored by an earlier run keeps its task ID. A locked task takes the candidate's
         units and nothing else. A deleted label makes no task, and a merged one passes its units
-        to the task it was merged into. Also returns the heading path of each merged or
-        repeated label, with the task that now stands there: its subsections belong under it.
+        to the task it was merged into. Also returns the heading path of each merged or repeated
+        label, with the task that now stands there: its subsections belong under that task. Last,
+        the units of the deleted tasks.
         """
         tasks: dict[str, DiscoveredTask] = {}
         seen_labels: dict[str, str] = {}
         passed_on: list[tuple[str, TaskCandidate]] = []
+        deleted_ids = set(prior.deleted_ids)
+        deleted_unit_ids: set[str] = set()
 
         for candidate in candidates:
             key = label_key(candidate.label)
@@ -161,6 +164,8 @@ class HierarchyConstructionStage(DiscoveryStage):
                 passed_on.append((target, candidate))
                 continue
             if prior.is_deleted(task_id, key):
+                deleted_ids.add(task_id)
+                deleted_unit_ids.update(candidate.knowledge_unit_ids)
                 continue
             if task_id in locked:
                 task = locked[task_id]
@@ -197,7 +202,9 @@ class HierarchyConstructionStage(DiscoveryStage):
             if target in tasks:
                 _add_units(tasks[target], candidate.knowledge_unit_ids)
                 merged_paths[tuple(candidate.heading_path)] = target
-        return list(tasks.values()), merged_paths
+            elif target in deleted_ids:
+                deleted_unit_ids.update(candidate.knowledge_unit_ids)
+        return list(tasks.values()), merged_paths, deleted_unit_ids
 
     def _build_heading_hierarchy(
         self,
@@ -396,10 +403,14 @@ class HierarchyConstructionStage(DiscoveryStage):
         units: list[KnowledgeUnit],
         task_unit_links: dict[str, list[str]],
         unit_task_links: dict[str, list[str]],
+        deleted_unit_ids: set[str],
     ) -> list[str]:
         """Find units not linked to any task and assign to nearest by embedding similarity.
 
-        Returns list of orphan unit IDs (assigned but flagged).
+        Units of a task the reviewer deleted stay unlinked: deleting it must not move them,
+        unasked, into a task somebody may have approved.
+
+        Returns list of orphan unit IDs (assigned but flagged, or left unlinked).
         """
         all_linked_unit_ids: set[str] = set()
         for uids in task_unit_links.values():
@@ -409,7 +420,10 @@ class HierarchyConstructionStage(DiscoveryStage):
         if not orphan_units or not tasks:
             return []
 
-        orphan_ids: list[str] = []
+        orphan_ids = [u.id for u in orphan_units if u.id in deleted_unit_ids]
+        orphan_units = [u for u in orphan_units if u.id not in deleted_unit_ids]
+        if not orphan_units:
+            return orphan_ids
 
         try:
             # Use embedding similarity to find nearest task
@@ -431,7 +445,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                     task_texts[task.id] = " ".join(linked_texts[:10])
 
             if not task_texts:
-                return [u.id for u in orphan_units]
+                return orphan_ids + [u.id for u in orphan_units]
 
             task_ids_ordered = list(task_texts.keys())
             task_embeddings = model.encode(
@@ -462,7 +476,7 @@ class HierarchyConstructionStage(DiscoveryStage):
 
             logger.info(
                 "Orphan assignment: %d units assigned to nearest tasks",
-                len(orphan_ids),
+                len(orphan_units),
             )
 
         except Exception:
@@ -471,7 +485,7 @@ class HierarchyConstructionStage(DiscoveryStage):
                 len(orphan_units),
                 exc_info=True,
             )
-            orphan_ids = [u.id for u in orphan_units]
+            orphan_ids = list(dict.fromkeys([*orphan_ids, *(u.id for u in orphan_units)]))
 
         return orphan_ids
 
