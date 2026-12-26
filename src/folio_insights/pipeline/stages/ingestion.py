@@ -129,8 +129,10 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             continue
 
         # The other form: a line of text with a line of "=" (level 1) or "-" (level 2) under it.
-        # Under several lines, or none, such a line is a rule and not a heading.
-        if re.match(r"^(=+|-{2,})$", stripped) and len(current_block) == 1 and not in_list:
+        # Under several lines, or none, such a line is a rule and not a heading. So it is under a
+        # quotation, a "1)" item, or a comment, whose text must stay text.
+        if (re.match(r"^(=+|-{2,})$", stripped) and len(current_block) == 1 and not in_list
+                and not re.match(r">|\d+\)\s|<!--", current_block[0])):
             elements.append({
                 "text": current_block.pop(),
                 "element_type": "heading",

@@ -205,6 +205,9 @@ def test_markdown_heading_forms(raw: str, level: int, title: str) -> None:
     "Text.\n\n---\n\nMore.",
     "- item\n---\nText.",
     "a | b\n--- | ---\n1 | 2",
+    "> The court must exclude hearsay.\n---\nText.",
+    "1) Object at once.\n---\nText.",
+    "<!-- draft -->\n---\nText.",
 ])
 def test_markdown_rule_makes_no_heading(raw: str) -> None:
     assert "heading" not in {kind for kind, _text in _markdown(raw)}
