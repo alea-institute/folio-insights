@@ -7,12 +7,16 @@ what was added, removed, changed, and unchanged between exports.
 
 from __future__ import annotations
 
+import logging
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.sax import SAXException
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
+
+logger = logging.getLogger(__name__)
 
 
 class ChangelogGenerator:
@@ -48,13 +52,18 @@ class ChangelogGenerator:
             owl_path: Path to the current OWL file.
 
         Returns:
-            Parsed Graph if .owl.prev exists, else None.
+            Parsed Graph if .owl.prev exists and is readable, else None.
         """
         prev_path = owl_path.with_suffix(".owl.prev")
         if not prev_path.exists():
             return None
         g = Graph()
-        g.parse(str(prev_path), format="xml")
+        try:
+            g.parse(str(prev_path), format="xml")
+        except SAXException:
+            # Written before control characters were left out. It must not stop this export.
+            logger.warning("The previous OWL export is not readable XML; the changelog starts over")
+            return None
         return g
 
     def archive_current(self, owl_path: Path) -> None:

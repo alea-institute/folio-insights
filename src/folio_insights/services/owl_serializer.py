@@ -21,8 +21,19 @@ per the CONTEXT.md decision: "everything in one OWL file."
 
 from __future__ import annotations
 
+import re
+
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DC, OWL, PROV, RDF, RDFS, SKOS, XSD
+
+# XML 1.0 cannot hold these, escaped or not. A PDF's form feed is one.
+_NOT_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
+def _text(value: str) -> Literal:
+    """The text of a source or a reviewer, without what would make the RDF/XML unreadable."""
+    return Literal(_NOT_XML.sub(" ", value))
+
 
 # Namespaces
 FOLIO = Namespace("https://folio.openlegalstandard.org/")
@@ -185,7 +196,7 @@ class OWLSerializer:
 
         # Label (prefer edited_label if present)
         label = task.get("edited_label") or task["label"]
-        g.add((task_iri, RDFS.label, Literal(label)))
+        g.add((task_iri, RDFS.label, _text(label)))
 
         # Subclass relationship (only to a parent that has an IRI)
         parent_id = task.get("parent_task_id")
@@ -213,7 +224,7 @@ class OWLSerializer:
                     (
                         task_iri,
                         FOLIO_INSIGHTS[annotation_prop],
-                        Literal(unit.get("text", "")),
+                        _text(unit.get("text", "")),
                     )
                 )
 
@@ -246,17 +257,17 @@ class OWLSerializer:
 
         # Label (truncated to 100 chars)
         text = unit.get("text", "")
-        g.add((unit_iri, RDFS.label, Literal(text[:100])))
+        g.add((unit_iri, RDFS.label, _text(text[:100])))
 
         # Full text as SKOS note
-        g.add((unit_iri, SKOS.note, Literal(text)))
+        g.add((unit_iri, SKOS.note, _text(text)))
 
         # Unit type
         g.add(
             (
                 unit_iri,
                 FOLIO_INSIGHTS.unitType,
-                Literal(unit.get("unit_type", "unknown")),
+                _text(unit.get("unit_type", "unknown")),
             )
         )
 
@@ -284,10 +295,10 @@ class OWLSerializer:
         # Provenance -- source lineage
         source_file = unit.get("source_file", "")
         lineage = unit.get("lineage", source_file)
-        g.add((unit_iri, PROV.wasDerivedFrom, Literal(str(lineage))))
+        g.add((unit_iri, PROV.wasDerivedFrom, _text(str(lineage))))
 
         # Source file
-        g.add((unit_iri, DC.source, Literal(source_file)))
+        g.add((unit_iri, DC.source, _text(source_file)))
 
     @staticmethod
     def _add_contradiction(
@@ -307,4 +318,4 @@ class OWLSerializer:
             f"(type: {contradiction.get('contradiction_type', 'unknown')}, "
             f"resolution: {contradiction.get('resolution', 'unresolved')})"
         )
-        g.add((task_iri, FOLIO_INSIGHTS.contradictionNote, Literal(note)))
+        g.add((task_iri, FOLIO_INSIGHTS.contradictionNote, _text(note)))
