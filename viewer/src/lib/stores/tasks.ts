@@ -10,6 +10,7 @@ import {
 	bulkApproveTasks,
 	fetchContradictions,
 	fetchDiscoveryStats,
+	submitHierarchyEdit,
 	type TaskTreeNode,
 	type TaskDetailResponse,
 	type TaskUnitGroup,
@@ -30,6 +31,10 @@ export const taskTreeData = writable<TaskTreeNode[]>([]);
 
 /** Currently selected task node ID. */
 export const selectedTaskId = writable<string | null>(null);
+
+/** What the reviewer is doing to the selected task: its name or its target is still open. */
+export const taskAction = writable<'edit' | 'merge' | 'move' | null>(null);
+selectedTaskId.subscribe(() => taskAction.set(null));
 
 /** Tree display mode: tasks only or all FOLIO concepts. */
 export const taskTreeMode = writable<'tasks_only' | 'all_concepts'>('tasks_only');
@@ -194,21 +199,42 @@ export async function submitTaskReview(
 	status: string,
 	editedLabel?: string,
 	note?: string
-): Promise<void> {
+): Promise<boolean> {
 	const result = await saved(apiReviewTask(corpusId, taskId, status, editedLabel, note));
 	if ('error' in result) {
 		reportFailure('Decision not saved.', result.error);
-		return;
+		return false;
 	}
 	clearNotice();
 	taskAnnouncement.set(`Task ${status}`);
 	offerUndo(corpusId, result.undo_id, `Task ${status}`, () => reloadTasks(corpusId, taskId));
 	// The reviewer may have moved on while the decision was saved.
-	if (!isSelected(corpusId)) return;
+	if (!isSelected(corpusId)) return true;
 	if (get(selectedTaskId) === taskId) taskDetail.set(result);
 	// Reload tree and totals to reflect review status change
 	const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
 	await Promise.all([loadTaskTree(corpusId, mode), loadDiscoveryStats(corpusId)]);
+	return true;
+}
+
+/** Merge a task into another, or move it under another, and show the task that remains. */
+export async function putTask(
+	corpusId: string, kind: 'merge' | 'move', task: TaskTreeNode, target: TaskTreeNode
+): Promise<boolean> {
+	const merge = kind === 'merge';
+	const result = await saved(submitHierarchyEdit(corpusId, kind, task.id, target.id));
+	const failed = 'error' in result;
+	if (failed) {
+		reportFailure(merge ? 'Task not merged.' : 'Task not moved.', result.error);
+	} else {
+		clearNotice();
+		const what = `"${task.label}" ${merge ? 'merged into' : 'moved under'} "${target.label}"`;
+		taskAnnouncement.set(what);
+		offerUndo(corpusId, result.undo_id, what, () => reloadTasks(corpusId, task.id));
+	}
+	// After a failure too: a drag has already moved the task on the screen.
+	if (isSelected(corpusId)) await reloadTasks(corpusId, merge && !failed ? target.id : task.id);
+	return !failed;
 }
 
 /** Load everything the tasks page shows again. `taskId` gets the selection; if it is gone, the

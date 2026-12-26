@@ -54,7 +54,7 @@
 	}
 
 	.btn {
-		height: 36px;
+		min-height: 36px;
 		padding: 0 var(--sm);
 		border-radius: 4px;
 		font-size: 13px;
@@ -72,7 +72,7 @@
 
 	.btn-approve {
 		background: var(--green);
-		color: #fff;
+		color: var(--bg);
 	}
 
 	.btn-reject {
@@ -94,7 +94,13 @@
 
 	.btn-bulk {
 		background: var(--green);
-		color: #fff;
+		color: var(--bg);
 		margin-left: auto;
+	}
+
+	@media (max-width: 700px) {
+		.btn {
+			min-height: 44px;
+		}
 	}
 </style>

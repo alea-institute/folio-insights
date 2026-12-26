@@ -12,6 +12,8 @@
 		reloadTasks,
 		discoveryStats,
 		submitTaskReview,
+		taskAction,
+		putTask,
 		taskAnnouncement,
 		unitTypeFilter,
 		confidenceBandFilter,
@@ -30,6 +32,7 @@
 	import TaskDashboard from '$lib/components/TaskDashboard.svelte';
 	import ManualTaskDialog from '$lib/components/ManualTaskDialog.svelte';
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
+	import TaskTargetDialog from '$lib/components/TaskTargetDialog.svelte';
 	import KeyboardShortcuts from '$lib/components/KeyboardShortcuts.svelte';
 
 	let leftWidth = $state(320);
@@ -49,6 +52,8 @@
 	let hasApprovedTasks = $derived(
 		$taskTreeData.some((n) => n.is_task && ['approved', 'edited'].includes(n.review_status))
 	);
+
+	let selectedTask = $derived($taskTreeData.find((n) => n.id === $selectedTaskId && n.is_task));
 
 	const LEFT_MIN = 280;
 	const LEFT_MAX = 480;
@@ -228,24 +233,12 @@
 			return;
 		}
 
-		// e/E: open inline editor (placeholder, handled by TaskDetail)
-		if (e.key === 'e' || e.key === 'E') {
-			// TaskDetail component handles inline editing internally
-			return;
-		}
-
-		// m/M: move mode (placeholder announcement)
-		if (e.key === 'm' || e.key === 'M') {
-			if ($selectedTaskId) {
-				$taskAnnouncement = 'Move mode: click a task to move the selected task under it.';
-			}
-			return;
-		}
-
-		// g/G: merge dialog (placeholder announcement)
-		if (e.key === 'g' || e.key === 'G') {
-			if ($selectedTaskId) {
-				$taskAnnouncement = 'Merge mode: select a target task to merge into.';
+		// e: edit the name, g: merge, m: move the selected task
+		const action = ({ e: 'edit', g: 'merge', m: 'move' } as const)[e.key.toLowerCase()];
+		if (action) {
+			if (selectedTask) {
+				e.preventDefault(); // the letter must not land in the field that opens
+				$taskAction = action;
 			}
 			return;
 		}
@@ -383,6 +376,24 @@
 	oncreate={handleCreateTask}
 	ondismiss={() => (showManualTaskDialog = false)}
 />
+
+<!-- Merge and Move Dialog -->
+{#if selectedTask && ($taskAction === 'merge' || $taskAction === 'move')}
+	{@const kind = $taskAction}
+	{@const task = selectedTask}
+	<TaskTargetDialog
+		{kind}
+		{task}
+		nodes={$taskTreeData}
+		onconfirm={async (target) => {
+			// Closing the dialog clears kind and task, so the request starts first.
+			const done = putTask(corpusId, kind, task, target);
+			$taskAction = null;
+			await done;
+		}}
+		ondismiss={() => ($taskAction = null)}
+	/>
+{/if}
 
 <!-- Export Dialog -->
 <ExportDialog
