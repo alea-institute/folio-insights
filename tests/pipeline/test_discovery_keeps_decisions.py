@@ -549,6 +549,30 @@ async def test_a_tasks_units_say_which_are_strays_or_name_a_jurisdiction(corpus:
         "u1": (False, True), "u2": (False, False), "u9": (True, False)}
 
 
+async def test_a_task_says_when_a_unit_names_a_jurisdiction(corpus: Corpus) -> None:
+    from api import main
+    from api.routes.discovery import get_task, get_task_tree
+
+    main.configure(output_dir=corpus.tmp)
+
+    async def marked() -> dict[str, bool]:
+        rows = await get_task_tree(corpus.name)
+        tree = {row["label"]: row["is_jurisdiction_sensitive"] for row in rows}
+        assert tree == {row["label"]: (await get_task(corpus.name, row["id"])).is_jurisdiction_sensitive
+                        for row in rows}
+        return tree
+
+    corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4"})
+    path = corpus.dir / "extraction.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["units"][0]["text"] = "Leading questions vary; most jurisdictions allow them on cross."
+    path.write_text(json.dumps(data), encoding="utf-8")
+    await corpus.discover()
+    assert await marked() == {"Leading": True, "Motions": False}
+    merge(corpus, "Leading", "Motions")  # the marker follows the unit, without a new run
+    assert await marked() == {"Motions": True}
+
+
 async def test_stray_units_follow_a_merge(corpus: Corpus) -> None:
     corpus.extract(**{"Leading": "u1 u2", "Motions": "u3 u4", "": "u9"})
     await corpus.discover()
