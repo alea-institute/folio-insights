@@ -6,6 +6,7 @@ Covers requirements: OWL-01, OWL-02, OWL-04, OWL-05, PIPE-01.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sqlite3
@@ -186,6 +187,44 @@ class TestIRIManagerPersistence:
         iri2 = await mgr.get_or_create_iri("ent-2", "unit", "corpus-a")
         assert iri1 != iri2
         assert FOLIO_IRI_PATTERN.match(iri2)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("again", [False, True])
+    async def test_an_export_opens_the_registry_once_however_many_units(
+        self, tmp_db: Path, monkeypatch: pytest.MonkeyPatch, again: bool
+    ) -> None:
+        import aiosqlite
+
+        from folio_insights.services.task_exporter import TaskExporter
+
+        tasks = [{"id": f"t{n}", "label": f"T{n}", "folio_iri": None} for n in range(3)]
+        units = {t["id"]: [{"id": f"{t['id']}-u{n}", "text": "x", "unit_type": "advice"}
+                           for n in range(20)] for t in tasks}
+        args = (tasks, units, [], {"corpus": "c"}, tmp_db, tmp_db.parent / "out")
+        if again:
+            await TaskExporter().export_owl(*args)
+
+        opened: list[object] = []
+        connect = aiosqlite.connect
+        monkeypatch.setattr(
+            aiosqlite, "connect", lambda *a, **k: opened.append(a) or connect(*a, **k))
+        await TaskExporter().export_owl(*args)
+        assert len(opened) == 1
+
+    @pytest.mark.asyncio
+    async def test_iris_made_together_are_kept_and_distinct(self, tmp_db: Path) -> None:
+        from folio_insights.services.iri_manager import IRIManager
+
+        mgr = IRIManager(tmp_db)
+        first = await mgr.get_or_create_iri("e1", "unit", "corpus-a")
+        made = await mgr.get_or_create_iris({f"e{n}": "unit" for n in range(30)}, "corpus-a")
+        assert made["e1"] == first and len(set(made.values())) == 30
+        assert await mgr.get_or_create_iris(dict.fromkeys(made, "unit"), "corpus-a") == made
+        # An export of the same new entities, twice at once, agrees on their IRIs
+        one, two = await asyncio.gather(*(
+            mgr.get_or_create_iris({f"n{n}": "unit" for n in range(30)}, "corpus-a")
+            for _ in range(2)))
+        assert one == two
 
     @pytest.mark.asyncio
     async def test_deprecate_iri(self, tmp_db: Path) -> None:

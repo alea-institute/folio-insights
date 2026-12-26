@@ -62,39 +62,50 @@ class IRIManager:
     async def get_or_create_iri(
         self, entity_id: str, entity_type: str, corpus_name: str
     ) -> str:
-        """Return the IRI for an entity, creating one if it doesn't exist.
+        """Return the IRI for an entity, creating one if it doesn't exist."""
+        return (await self.get_or_create_iris({entity_id: entity_type}, corpus_name))[entity_id]
 
-        If the entity already has a non-deprecated IRI in the registry,
-        returns it. Otherwise generates a new FOLIO-compatible IRI,
-        persists it, and returns it.
+    async def get_or_create_iris(
+        self, entity_types: dict[str, str], corpus_name: str
+    ) -> dict[str, str]:
+        """Return the IRI of each entity (ID -> type), creating those that don't exist.
+
+        An entity with a non-deprecated IRI in the registry keeps it. The others get a new
+        FOLIO-compatible IRI each, persisted together. The registry is read once, not once
+        per entity: a corpus may hold thousands.
         """
         async with aiosqlite.connect(str(self._db_path)) as db:
-            db.row_factory = aiosqlite.Row
+            found = await self._current_iris(db)
+            missing = [e for e in entity_types if e not in found]
+            if missing:
+                # Take the write lock, then look again: another export may have added some.
+                await db.execute("BEGIN IMMEDIATE")
+                found = await self._current_iris(db)
+                used = await self._load_existing_iris(db)
+                for entity_id in missing:
+                    if entity_id in found:
+                        continue
+                    found[entity_id] = generate_folio_iri(used)
+                    used.add(found[entity_id])
+                    await db.execute(
+                        "INSERT INTO iri_registry (entity_id, entity_type, iri, corpus_name) "
+                        "VALUES (?, ?, ?, ?)",
+                        (entity_id, entity_types[entity_id], found[entity_id], corpus_name),
+                    )
+                await db.commit()
+        return {entity_id: found[entity_id] for entity_id in entity_types}
 
-            # Check for existing non-deprecated IRI
-            cursor = await db.execute(
-                "SELECT iri FROM iri_registry "
-                "WHERE entity_id = ? AND deprecated_at IS NULL",
-                (entity_id,),
-            )
-            row = await cursor.fetchone()
-            if row is not None:
-                return row["iri"]
-
-            # Load all existing IRIs to prevent collisions
-            existing = await self._load_existing_iris(db)
-
-            # Generate new IRI
-            iri = generate_folio_iri(existing)
-
-            # Persist
-            await db.execute(
-                "INSERT INTO iri_registry (entity_id, entity_type, iri, corpus_name) "
-                "VALUES (?, ?, ?, ?)",
-                (entity_id, entity_type, iri, corpus_name),
-            )
-            await db.commit()
-            return iri
+    async def export_iris(
+        self, tasks: list[dict], units_by_task: dict[str, list[dict]], corpus_name: str
+    ) -> dict[str, str]:
+        """The IRI of every task and unit of an export. A task's own FOLIO IRI wins."""
+        wanted = {t["id"]: "task" for t in tasks if not t.get("folio_iri")}
+        for task in tasks:
+            wanted.update((u["id"], "unit") for u in units_by_task.get(task["id"], []))
+        return {
+            **{t["id"]: t["folio_iri"] for t in tasks if t.get("folio_iri")},
+            **await self.get_or_create_iris(wanted, corpus_name),
+        }
 
     async def deprecate_iri(
         self, entity_id: str, new_entity_id: str
@@ -133,6 +144,13 @@ class IRIManager:
             )
             rows = await cursor.fetchall()
             return {row[0] for row in rows}
+
+    @staticmethod
+    async def _current_iris(db: aiosqlite.Connection) -> dict[str, str]:
+        """Entity ID -> its non-deprecated IRI."""
+        cursor = await db.execute(
+            "SELECT entity_id, iri FROM iri_registry WHERE deprecated_at IS NULL")
+        return {row[0]: row[1] for row in await cursor.fetchall()}
 
     @staticmethod
     async def _load_existing_iris(db: aiosqlite.Connection) -> set[str]:

@@ -353,22 +353,8 @@ tr.resolved {{ background: rgba(100, 255, 218, 0.05); }}
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Build IRI map
-        iri_manager = IRIManager(db_path)
-        iri_map: dict[str, str] = {}
         corpus = metadata.get("corpus", "default")
-        for task in tasks:
-            # Tasks already have folio_iri from discovery; persist if needed
-            if task.get("folio_iri"):
-                iri_map[task["id"]] = task["folio_iri"]
-            else:
-                iri_map[task["id"]] = await iri_manager.get_or_create_iri(
-                    task["id"], "task", corpus
-                )
-        for task in tasks:
-            for unit in units_by_task.get(task["id"], []):
-                iri_map[unit["id"]] = await iri_manager.get_or_create_iri(
-                    unit["id"], "unit", corpus
-                )
+        iri_map = await IRIManager(db_path).export_iris(tasks, units_by_task, corpus)
 
         # Build graph
         serializer = OWLSerializer()
@@ -431,21 +417,8 @@ tr.resolved {{ background: rgba(100, 255, 218, 0.05); }}
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Build IRI map
-        iri_manager = IRIManager(db_path)
-        iri_map: dict[str, str] = {}
         corpus = "default"
-        for task in tasks:
-            if task.get("folio_iri"):
-                iri_map[task["id"]] = task["folio_iri"]
-            else:
-                iri_map[task["id"]] = await iri_manager.get_or_create_iri(
-                    task["id"], "task", corpus
-                )
-        for task in tasks:
-            for unit in units_by_task.get(task["id"], []):
-                iri_map[unit["id"]] = await iri_manager.get_or_create_iri(
-                    unit["id"], "unit", corpus
-                )
+        iri_map = await IRIManager(db_path).export_iris(tasks, units_by_task, corpus)
 
         builder = JSONLDBuilder()
         chunks = builder.build_all_chunks(tasks, units_by_task, iri_map)
