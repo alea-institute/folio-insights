@@ -99,8 +99,8 @@ def render_block(package: str, version: str, hashes: list[str], via: str) -> lis
     """Render the pip-compile ``--require-hashes`` block for one package."""
     lines = [f"{package}=={version} \\\n"]
     for i, digest in enumerate(hashes):
-        last = i == len(hashes) - 1
-        lines.append(f"    --hash=sha256:{digest}{'' if last else ' \\'}\n")
+        more = " \\" if i < len(hashes) - 1 else ""
+        lines.append(f"    --hash=sha256:{digest}{more}\n")
     lines.append(f"    # via {via}\n")
     return lines
 
