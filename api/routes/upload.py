@@ -16,9 +16,9 @@ from folio_insights.atomic_write import replacing
 
 router = APIRouter(prefix="/api/v1", tags=["upload"], dependencies=WRITE_GUARD)
 
-# Supported individual file extensions (matches ingestion stage)
+# Supported individual file extensions (the ingestion stage's, less the old .doc)
 SUPPORTED_EXTENSIONS: set[str] = {
-    ".md", ".txt", ".docx", ".pdf", ".html", ".rtf",
+    ".md", ".txt", ".docx", ".pdf", ".html", ".htm", ".rtf",
     ".eml", ".msg", ".xml", ".csv", ".xlsx", ".tsv", ".wpd",
 }
 
@@ -132,7 +132,7 @@ async def upload_files(
 ) -> dict:
     """Upload one or more files to a corpus.
 
-    Accepts individual files in 13 supported formats plus ZIP archives.
+    Accepts individual files in 14 supported formats plus ZIP archives.
     ZIP archives are extracted server-side with path traversal protection.
     """
     # Validate corpus exists

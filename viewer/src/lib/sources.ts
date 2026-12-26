@@ -1,6 +1,6 @@
 /** What the server reads (`_ALL_ACCEPTED` in api/routes/upload.py). It refuses a whole upload over one other file. */
 export const SOURCE_EXTENSIONS =
-	'.md,.txt,.docx,.pdf,.html,.rtf,.eml,.msg,.xml,.csv,.xlsx,.tsv,.wpd,.zip'.split(',');
+	'.md,.txt,.docx,.pdf,.html,.htm,.rtf,.eml,.msg,.xml,.csv,.xlsx,.tsv,.wpd,.zip'.split(',');
 
 /** Files an operating system or an office program leaves in a folder. */
 const CLUTTER = /^(\.|~\$|thumbs\.db$|desktop\.ini$)/i;
