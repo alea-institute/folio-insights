@@ -39,3 +39,12 @@ test('a folder without a usable source sends nothing', async ({ page }, testInfo
 	expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
 });
 });
+
+test('a ZIP says which of its files were skipped', async ({ page }, testInfo) => {
+	await mockApi(page, ({ method, path }) => method === 'POST' && path.endsWith('/upload')
+		? { json: { uploaded: [{ filename: 'notes.md', size: 1 }], count: 1, skipped: ['inner.zip', 'scan.tif'] } } : undefined);
+	await page.goto('/upload');
+	const files = ['notes.md', 'photo.jpg'].map((name) => fixture(testInfo.file, `matter/${name}`));
+	await page.locator('input[multiple]:not([webkitdirectory])').setInputFiles(files);
+	await expect(page.getByRole('alert')).toContainText('3 files skipped: photo.jpg, inner.zip, scan.tif.');
+});

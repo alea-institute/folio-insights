@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import lzma
+import re
 import shutil
 import tempfile
 import zipfile
@@ -13,6 +14,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from api.auth import WRITE_GUARD
 from folio_insights.atomic_write import replacing
+from folio_insights.pipeline.stages.ingestion import SUPPORTED_EXTENSIONS as _READABLE
 
 router = APIRouter(prefix="/api/v1", tags=["upload"], dependencies=WRITE_GUARD)
 
@@ -24,6 +26,9 @@ SUPPORTED_EXTENSIONS: set[str] = {
 
 # ZIP archives are also accepted (extracted server-side)
 _ARCHIVE_EXTENSIONS: set[str] = {".zip"}
+
+# Files an operating system or an office program leaves in a folder; the viewer's list.
+_CLUTTER = re.compile(r"\.|~\$|thumbs\.db$|desktop\.ini$", re.IGNORECASE)
 
 _ALL_ACCEPTED: set[str] = SUPPORTED_EXTENSIONS | _ARCHIVE_EXTENSIONS
 
@@ -109,15 +114,24 @@ def _check_zip(
     return entries
 
 
-def _extract_zip(zip_path: Path, entries: list[tuple[zipfile.ZipInfo, Path]]) -> list[dict]:
-    """Write entries that ``_check_zip`` accepted; return each one's filename and size."""
+def _extract_zip(
+    zip_path: Path, entries: list[tuple[zipfile.ZipInfo, Path]]
+) -> tuple[list[dict], list[str]]:
+    """Write the entries, of those ``_check_zip`` accepted, that extraction can read.
+
+    Returns each one's filename and size, and the names of the others: stored, those would
+    stay in the file list as "pending" for good. Clutter is left out unnamed, whatever its
+    extension: the file list hides ".notes.md", yet extraction would read it."""
+    entries = [(info, target) for info, target in entries if not _CLUTTER.match(target.name)]
+    skipped = [target.name for _, target in entries if target.suffix.lower() not in _READABLE]
+    entries = [(info, target) for info, target in entries if target.suffix.lower() in _READABLE]
     with zipfile.ZipFile(zip_path, "r") as zf:
         for info, target in entries:
             # Ensure parent directory exists (for nested ZIP entries)
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as src, replacing(target, binary=True) as dst:
                 shutil.copyfileobj(src, dst)
-    return [{"filename": target.name, "size": info.file_size} for info, target in entries]
+    return [{"filename": target.name, "size": info.file_size} for info, target in entries], skipped
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +148,8 @@ async def upload_files(
 
     Accepts individual files in 14 supported formats plus ZIP archives.
     ZIP archives are extracted server-side with path traversal protection.
+
+    ``skipped`` names the files in them that extraction cannot read.
     """
     # Validate corpus exists
     if not _corpus_meta_path(corpus_id).exists():
@@ -159,6 +175,7 @@ async def upload_files(
     # changes no source.
     destinations = _Destinations(sources)
     uploaded: list[dict] = []
+    skipped: list[str] = []
     with tempfile.TemporaryDirectory() as staging:
         archives: dict[int, tuple[Path, list[tuple[zipfile.ZipInfo, Path]]]] = {}
         targets: dict[int, Path] = {}
@@ -177,11 +194,13 @@ async def upload_files(
 
         for i, f in enumerate(files):
             if i in archives:
-                uploaded.extend(_extract_zip(*archives[i]))
+                stored, left_out = _extract_zip(*archives[i])
+                uploaded.extend(stored)
+                skipped.extend(left_out)
                 continue
             dest = targets[i]
             with replacing(dest, binary=True) as out:
                 shutil.copyfileobj(f.file, out)
             uploaded.append({"filename": dest.name, "size": dest.stat().st_size})
 
-    return {"uploaded": uploaded, "count": len(uploaded)}
+    return {"uploaded": uploaded, "count": len(uploaded), "skipped": skipped}
