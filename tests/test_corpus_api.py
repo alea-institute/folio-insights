@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -293,3 +294,36 @@ async def test_an_identical_file_uploaded_again_still_counts_as_processed(
     ran = True
     assert await upload("<r>One</r>") == "complete"
     assert await upload("<r>Two</r>") == "pending"
+
+
+async def test_remove_a_source_file(client: AsyncClient, configure_tmp_output: Path):
+    await client.post("/api/v1/corpora", json={"name": "Alpha"})
+    corpus = configure_tmp_output / "alpha"
+    names = ["a.md", "smith & co/notes #1.md", "smith & co/b.md"]
+    (corpus / "sources" / "smith & co").mkdir()
+    for name in names:
+        (corpus / "sources" / name).write_text("Text.")
+
+    async def remove(name: str) -> int:
+        return (await client.delete(f"/api/v1/corpora/alpha/files/{quote(name)}")).status_code
+
+    async def listed() -> list[str]:
+        return [f["filename"] for f in (await client.get("/api/v1/corpora/alpha/files")).json()]
+
+    # Only a listed file goes: no folder, no hidden file, nothing outside the sources
+    (corpus / "sources" / ".hidden").write_text("x")
+    for name in ("none.md", "smith & co", ".hidden", "../corpus-meta.json", "%2e%2e/corpus-meta.json",
+                 str(corpus / "corpus-meta.json")):
+        assert await remove(name) == 404
+    assert (corpus / "corpus-meta.json").exists() and (corpus / "sources" / ".hidden").exists()
+    assert sorted(await listed()) == sorted(names)
+
+    queue, _job = _enqueue()
+    lease = queue.lease("worker")
+    assert await remove("a.md") == 409  # the run may be reading it
+    queue.complete(lease, {"total_units": 1})
+    assert await remove(names[1]) == 204
+    assert await listed() == ["a.md", "smith & co/b.md"]
+    assert (await client.get("/api/v1/corpora/alpha")).json()["file_count"] == 2
+    assert await remove(names[1]) == 404
+    assert (await client.delete("/api/v1/corpora/none/files/a.md")).status_code == 404

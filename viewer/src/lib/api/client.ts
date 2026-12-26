@@ -276,9 +276,15 @@ export async function createCorpusApi(name: string): Promise<CorpusInfo | { erro
 	});
 }
 
-export async function deleteCorpusApi(corpusId: string): Promise<void | { error: string }> {
+export const deleteCorpusApi = (corpusId: string) => remove(`${API_BASE}/api/v1/corpora/${corpusId}`);
+
+/** Remove a source file, by the name the file list gives. */
+export const removeCorpusFile = (corpusId: string, filename: string) =>
+	remove(`${API_BASE}/api/v1/corpora/${corpusId}/files/${filename.split('/').map(encodeURIComponent).join('/')}`);
+
+async function remove(url: string): Promise<void | { error: string }> {
 	try {
-		const res = await apiFetch(`${API_BASE}/api/v1/corpora/${corpusId}`, { method: 'DELETE' });
+		const res = await apiFetch(url, { method: 'DELETE' });
 		if (!res.ok) return { error: `${res.status}: ${await res.text()}` };
 	} catch (err) {
 		return { error: String(err) };
