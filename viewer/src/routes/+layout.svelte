@@ -6,6 +6,7 @@
 	import { corpora, selectedCorpus, loadCorpora } from '$lib/stores/corpus';
 	import { clearNotice, notice } from '$lib/stores/notice';
 	import NavTabs from '$lib/components/NavTabs.svelte';
+	import UndoBar from '$lib/components/UndoBar.svelte';
 	import OperatorTokenSettings from '$lib/components/OperatorTokenSettings.svelte';
 
 	import { onMount } from 'svelte';
@@ -151,6 +152,7 @@
 	<main class="main-content" id="main-content" tabindex="-1">
 		{@render children()}
 	</main>
+	{#if activePage !== 'upload'}<UndoBar />{/if}
 </div>
 
 <style>
@@ -292,6 +294,7 @@
 		min-height: 0;
 		min-width: 0;
 		overflow: auto;
+		position: relative;
 	}
 
 	.skip-link { position: fixed; top: -100px; left: var(--md); z-index: 100; padding: var(--sm); background: var(--bg); }

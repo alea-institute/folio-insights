@@ -238,6 +238,7 @@ def test_require_signed_refuses_unsigned_and_accepts_registered(env, scope):
     assert r.status_code == 403
     r = env["client"].post("/api/v1/review/reset", params={"corpus": CORPUS})
     assert r.status_code == 403
+    assert env["client"].post(f"/api/v1/corpus/{CORPUS}/undo/1").status_code == 403
     assert _rows(env) == {}
     # An unregistered signer is refused; the registered one is attributed to its handle.
     r = _review(env, signature=_unit_sig(_key()))

@@ -19,6 +19,7 @@ import {
 import { newestLoad } from '$lib/latest';
 import { isSelected, onCorpusChange } from './corpus';
 import { clearNotice, reportFailure } from './notice';
+import { offerUndo, saved } from './undo';
 
 // ---------------------------------------------------------------------------
 // Tree state
@@ -194,19 +195,37 @@ export async function submitTaskReview(
 	editedLabel?: string,
 	note?: string
 ): Promise<void> {
-	const result = await apiReviewTask(corpusId, taskId, status, editedLabel, note);
+	const result = await saved(apiReviewTask(corpusId, taskId, status, editedLabel, note));
 	if ('error' in result) {
 		reportFailure('Decision not saved.', result.error);
 		return;
 	}
 	clearNotice();
 	taskAnnouncement.set(`Task ${status}`);
+	offerUndo(corpusId, result.undo_id, `Task ${status}`, () => reloadTasks(corpusId, taskId));
 	// The reviewer may have moved on while the decision was saved.
 	if (!isSelected(corpusId)) return;
 	if (get(selectedTaskId) === taskId) taskDetail.set(result);
 	// Reload tree and totals to reflect review status change
 	const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
 	await Promise.all([loadTaskTree(corpusId, mode), loadDiscoveryStats(corpusId)]);
+}
+
+/** Load everything the tasks page shows again. `taskId` gets the selection; if it is gone, the
+ *  first task does. */
+export async function reloadTasks(corpusId: string, taskId = get(selectedTaskId)): Promise<void> {
+	const mode = get(taskTreeMode) === 'tasks_only' ? 'tasks_only' : undefined;
+	await loadTaskTree(corpusId, mode);
+	if (!isSelected(corpusId)) return;
+	const tree = get(taskTreeData);
+	const shown = tree.find((n) => n.id === taskId) ?? findFirstTask(tree);
+	selectedTaskId.set(shown?.id ?? null);
+	if (!shown) taskDetail.set(null);
+	await Promise.all([
+		loadContradictions(corpusId),
+		loadDiscoveryStats(corpusId),
+		...(shown ? [loadTaskDetail(corpusId, shown.id), loadTaskUnits(corpusId, shown.id)] : []),
+	]);
 }
 
 /**

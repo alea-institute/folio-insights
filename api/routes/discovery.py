@@ -52,6 +52,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from api.auth import WRITE_GUARD
 from api.services import decision_signatures as signing
+from api.services import undo as undo_svc
 from folio_insights.persistence.review_db import (
     keep_removed_labels,
     present_signature_columns,
@@ -597,6 +598,7 @@ async def review_task(
 
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        change = await undo_svc.begin(db, corpus_id, "task_decisions")
         await db.execute(
             """
             UPDATE task_decisions SET
@@ -620,13 +622,14 @@ async def review_task(
                 corpus_id,
             ),
         )
+        undo_id = await change.record()
         await db.commit()
 
     finally:
         await db.close()
 
     # Return updated task
-    return await get_task(corpus_id, task_id)
+    return (await get_task(corpus_id, task_id)).model_copy(update={"undo_id": undo_id})
 
 
 @router.post("/corpus/{corpus_id}/tasks/bulk-approve")
@@ -679,6 +682,7 @@ async def bulk_approve_tasks(
     try:
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        change = await undo_svc.begin(db, corpus_id, "task_decisions")
         approved: list[str] = []
         for tid in target_ids:
             cursor = await db.execute(
@@ -689,8 +693,9 @@ async def bulk_approve_tasks(
             )
             if cursor.rowcount:
                 approved.append(tid)
+        undo_id = await change.record()
         await db.commit()
-        return {"approved_count": len(approved), "task_ids": approved,
+        return {"approved_count": len(approved), "task_ids": approved, "undo_id": undo_id,
                 **signing.signer_view(verified, operator)}
 
     finally:
@@ -730,6 +735,7 @@ async def create_task(
         task_id = str(uuid4())
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        change = await undo_svc.begin(db, corpus_id)
         await db.execute(
             """
             INSERT INTO task_decisions
@@ -750,12 +756,13 @@ async def create_task(
                 *signing.write_args(cols),
             ),
         )
+        undo_id = await change.record()
         await db.commit()
 
     finally:
         await db.close()
 
-    return await get_task(corpus_id, task_id)
+    return (await get_task(corpus_id, task_id)).model_copy(update={"undo_id": undo_id})
 
 
 @router.delete("/corpus/{corpus_id}/tasks/{task_id}", status_code=204)
@@ -930,6 +937,7 @@ async def hierarchy_edit(
                     status_code=409, detail="A task cannot move under one of its own subtasks"
                 )
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        change = await undo_svc.begin(db, corpus_id)
 
         # Record the edit
         await db.execute(
@@ -986,12 +994,46 @@ async def hierarchy_edit(
                 (body.source_task_id, corpus_id),
             )
 
+        undo_id = await change.record()
         await db.commit()
-        return {"status": "ok", "edit_type": body.edit_type,
+        return {"status": "ok", "edit_type": body.edit_type, "undo_id": undo_id,
                 **signing.signer_view(verified, operator)}
 
     finally:
         await db.close()
+
+
+# ---------------------------------------------------------------------------
+# Undo
+# ---------------------------------------------------------------------------
+
+
+@router.post("/corpus/{corpus_id}/undo/{undo_id}")
+async def undo_decision(corpus_id: str, undo_id: int, request: Request) -> dict:
+    """Undo one decision, by the ``undo_id`` its route returned.
+
+    Unit and task reviews, bulk approvals, new tasks, moves, merges, and resolved
+    contradictions can be undone, the newest 50 of a corpus. 409, with nothing undone, when a row
+    of the decision changed since. A server that requires signed decisions refuses this with 403:
+    an undo carries no signature."""
+    await signing.verify_or_refuse(
+        None,
+        expected=ExpectedDecision(
+            kind="undo", corpus=corpus_id, target=str(undo_id), verdict="undo"),
+        policy=signing.policy_or_503(corpus_id),
+    )
+    db = await _get_db(corpus_id, writable=True)
+    try:
+        await undo_svc.undo(db, corpus_id, undo_id, now=_now_iso(),
+                            operator=signing.operator_handle(request))
+    except undo_svc.UndoUnknown:
+        raise HTTPException(status_code=404, detail="Nothing to undo") from None
+    except undo_svc.UndoConflict:
+        raise HTTPException(
+            status_code=409, detail="Something changed since, so nothing was undone") from None
+    finally:
+        await db.close()
+    return {"undone": undo_id}
 
 
 # ---------------------------------------------------------------------------
@@ -1120,6 +1162,7 @@ async def resolve_contradiction(
             )
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus_id, now_iso=now)
+        change = await undo_svc.begin(db, corpus_id, "contradictions")
         await db.execute(
             """
             UPDATE contradictions SET
@@ -1140,12 +1183,14 @@ async def resolve_contradiction(
                 corpus_id,
             ),
         )
+        undo_id = await change.record()
         await db.commit()
 
     finally:
         await db.close()
 
-    return await get_contradiction(corpus_id, contradiction_id)
+    answer = await get_contradiction(corpus_id, contradiction_id)
+    return answer.model_copy(update={"undo_id": undo_id})
 
 
 # ---------------------------------------------------------------------------

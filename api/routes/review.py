@@ -45,6 +45,7 @@ from pydantic import BaseModel, ConfigDict
 from api.auth import WRITE_GUARD
 from api.services import decision_signatures as signing
 from api.services import proposals as proposal_svc
+from api.services import undo as undo_svc
 from folio_insights.persistence.review_db import present_signature_columns
 from folio_insights.services.earlier_decisions import (
     DECISIONS_SQL,
@@ -273,6 +274,7 @@ async def review_unit(
     try:
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus, now_iso=now)
+        change = await undo_svc.begin(db, corpus, "review_decisions", unit_id=unit_id)
         await db.execute(
             """
             INSERT INTO review_decisions (unit_id, corpus_name, status, edited_text, original_text, reviewer_note, reviewed_at, updated_at,
@@ -309,10 +311,11 @@ async def review_unit(
                 cols["operator"],
             ),
         )
+        undo_id = await change.record()
         await db.commit()
 
         review = await _get_review_status(db, unit_id)
-        return _merge_review(unit, review)
+        return {**_merge_review(unit, review), "undo_id": undo_id}
     finally:
         await db.close()
 
@@ -360,6 +363,7 @@ async def bulk_approve(
     try:
         now = _now_iso()
         await signing.prepare_write(db, verified, corpus=corpus, now_iso=now)
+        change = await undo_svc.begin(db, corpus, "review_decisions")
         units_by_id = {u["id"]: u for u in units}
         approved: list[str] = []
         for uid in target_ids:
@@ -389,8 +393,9 @@ async def bulk_approve(
             )
             if cursor.rowcount:
                 approved.append(uid)
+        undo_id = await change.record()
         await db.commit()
-        return {"approved_count": len(approved), "unit_ids": approved,
+        return {"approved_count": len(approved), "unit_ids": approved, "undo_id": undo_id,
                 **signing.signer_view(verified, operator)}
     finally:
         await db.close()

@@ -6,6 +6,7 @@
 		{ key: 'R', action: 'Reject selected unit', scope: 'Detail pane' },
 		{ key: 'E', action: 'Edit selected unit', scope: 'Detail pane' },
 		{ key: 'S', action: 'Skip to next unit', scope: 'Detail pane' },
+		{ key: 'Z / Ctrl+Z', action: 'Undo last decision', scope: 'Any' },
 		{ key: 'Shift+A', action: 'Approve all high-confidence units', scope: 'Any' },
 		{ key: 'J / ArrowDown', action: 'Next unit', scope: 'Detail pane' },
 		{ key: 'K / ArrowUp', action: 'Previous unit', scope: 'Detail pane' },

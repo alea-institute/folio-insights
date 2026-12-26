@@ -11,11 +11,13 @@
 		contradictions,
 		selectedContradictionId,
 		loadTaskUnits,
+		reloadTasks,
 		taskAnnouncement,
 	} from '$lib/stores/tasks';
 	import { selectedCorpus } from '$lib/stores/corpus';
 	import { clearNotice, reportFailure } from '$lib/stores/notice';
 	import { unitsApproved } from '$lib/stores/review';
+	import { offerUndo, saved } from '$lib/stores/undo';
 	import { bulkApprove, type KnowledgeUnitResponse, type TaskUnitGroup } from '$lib/api/client';
 	import ConfidenceBadge from './ConfidenceBadge.svelte';
 	import EarlierDecision from './EarlierDecision.svelte';
@@ -136,13 +138,15 @@
 			.map((u) => u.id);
 		if (highIds.length === 0) return;
 		const taskId = $taskDetail?.id;
-		const result = await bulkApprove(corpus.id, highIds);
+		const result = await saved(bulkApprove(corpus.id, highIds));
 		if ('error' in result) {
 			reportFailure('Units not approved.', result.error);
 			return;
 		}
 		clearNotice();
 		$taskAnnouncement = unitsApproved(result.approved_count);
+		offerUndo(corpus.id, result.undo_id, unitsApproved(result.approved_count),
+			() => reloadTasks(corpus.id, taskId));
 		if (taskId && $taskDetail?.id === taskId) await loadTaskUnits(corpus.id, taskId);
 	}
 </script>

@@ -331,7 +331,7 @@
 
 	/* View toggle */
 	.view-toggle {
-		position: fixed;
+		position: absolute;
 		bottom: var(--md);
 		right: var(--md);
 		display: flex;

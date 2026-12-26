@@ -62,6 +62,7 @@ class TaskResponse(BaseModel):
     signature_verified: bool = False
     signer_registered: bool = False
     operator: str | None = None
+    undo_id: int | None = None
 
 
 class TaskTreeNode(BaseModel):
@@ -160,6 +161,7 @@ class ContradictionResponse(BaseModel):
     signature_verified: bool = False
     signer_registered: bool = False
     operator: str | None = None
+    undo_id: int | None = None
 
 
 class ContradictionResolveRequest(BaseModel):
