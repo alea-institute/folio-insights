@@ -180,6 +180,35 @@ def test_markdown_code_block_is_not_read_as_headings(fence: str) -> None:
     assert _markdown(raw) == [("heading", "Real"), ("paragraph", "# a comment\n- x\n\nrun"), ("paragraph", "After.")]
 
 
+@pytest.mark.parametrize(("raw", "level", "title"), [
+    ("# Cross-Examination #", 1, "Cross-Examination"),
+    ("### Rule 611 ###", 3, "Rule 611"),
+    ("## Uses of C#", 2, "Uses of C#"),
+    ("Cross-Examination\n=================", 1, "Cross-Examination"),
+    ("Leading Questions\n---", 2, "Leading Questions"),
+])
+def test_markdown_heading_forms(raw: str, level: int, title: str) -> None:
+    from folio_insights.pipeline.stages.ingestion import _parse_markdown_elements
+
+    [before, heading, after] = _parse_markdown_elements(f"Before.\n\n{raw}\nAfter.")
+    assert (before["text"], after["text"]) == ("Before.", "After.")
+    assert (heading["element_type"], heading["level"], heading["text"]) == ("heading", level, title)
+
+
+@pytest.mark.parametrize("raw", [
+    "---\ntitle: Notes\nauthor: A\n---\n\nText.",  # front matter
+    "One line\nand another\n---\nText.",
+    "Text.\n\n---\n\nMore.",
+    "- item\n---\nText.",
+    "a | b\n--- | ---\n1 | 2",
+    "> The court must exclude hearsay.\n---\nText.",
+    "1) Object at once.\n---\nText.",
+    "<!-- draft -->\n---\nText.",
+])
+def test_markdown_rule_makes_no_heading(raw: str) -> None:
+    assert "heading" not in {kind for kind, _text in _markdown(raw)}
+
+
 def test_markdown_unclosed_fence_hides_nothing() -> None:
     assert _markdown("```\ncode\n# Real")[-1] == ("heading", "Real")
 
