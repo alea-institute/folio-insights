@@ -84,7 +84,7 @@ def _seed(output: Path) -> None:
         "id": UNIT_ID,
         "text": "A synthetic knowledge unit.",
         "original_span": {"start": 0, "end": 10, "source_file": "synthetic.md"},
-        "unit_type": "best_practice",
+        "unit_type": "advice",
         "source_file": "synthetic.md",
         "confidence": 0.9,
         "concept_tags": [],

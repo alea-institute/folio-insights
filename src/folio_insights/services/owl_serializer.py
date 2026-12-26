@@ -50,7 +50,7 @@ _CUSTOM_ANNOTATION_PROPERTIES = [
 
 # Map unit_type values to their corresponding FI annotation property
 _UNIT_TYPE_TO_ANNOTATION = {
-    "best_practice": "bestPractice",
+    "advice": "bestPractice",
     "principle": "principle",
     "pitfall": "pitfall",
 }

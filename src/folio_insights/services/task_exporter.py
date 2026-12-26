@@ -16,12 +16,11 @@ from typing import Any
 
 # Knowledge unit type display order and labels
 _TYPE_DISPLAY_ORDER = [
-    ("best_practice", "Best Practices"),
+    ("advice", "Best Practices"),
     ("principle", "Principles"),
     ("pitfall", "Pitfalls"),
     ("procedural_rule", "Procedural Rules"),
     ("citation", "Citations"),
-    ("advice", "Advice"),
     ("unknown", "Other"),
 ]
 
