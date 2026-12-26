@@ -275,7 +275,7 @@ export async function fetchCorpusFiles(
 export async function uploadFiles(
 	corpusId: string,
 	files: FileList | File[]
-): Promise<{ uploaded: Array<{ filename: string; size: number }>; count: number } | { error: string }> {
+): Promise<{ uploaded: Array<{ filename: string; size: number }>; count: number; skipped?: string[] } | { error: string }> {
 	const formData = new FormData();
 	for (const file of files) {
 		// Without a name, a browser sends a picked folder's path, which the server refuses.

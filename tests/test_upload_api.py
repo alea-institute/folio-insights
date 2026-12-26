@@ -206,6 +206,21 @@ async def test_upload_all_supported_formats(client: AsyncClient):
     assert resp.json()["count"] == len(extensions)
 
 
+async def test_zip_skips_and_names_what_extraction_cannot_read(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    corpus_id = await _create_corpus(client)
+    archive = _zip({name: b"x" for name in (
+        "notes.md", "a/page.htm", "a/photo.JPG", "inner.zip", "LICENSE", ".DS_Store", "a/Thumbs.db")})
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/upload",
+                             files=[("files", ("m.zip", archive, "application/zip"))])
+    assert resp.status_code == 200
+    assert [f["filename"] for f in resp.json()["uploaded"]] == ["notes.md", "page.htm"]
+    assert resp.json()["skipped"] == ["photo.JPG", "inner.zip", "LICENSE"]
+    files = (await client.get(f"/api/v1/corpora/{corpus_id}/files")).json()
+    assert sorted(f["filename"] for f in files) == ["a/page.htm", "notes.md"]
+
+
 async def test_zip_skips_macosx_entries(client: AsyncClient, configure_tmp_output: Path):
     """ZIP extraction skips __MACOSX metadata entries."""
     corpus_id = await _create_corpus(client)

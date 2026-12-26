@@ -199,6 +199,7 @@
 		if ('error' in result) {
 			reportFailure('Files not uploaded.', result.error);
 		} else {
+			skipped.push(...(result.skipped ?? [])); // in a ZIP
 			if (skipped.length) notice.set(skippedMessage(skipped));
 			else clearNotice();
 			loadCorpora(); // its file count changed
