@@ -71,10 +71,12 @@ def test_web_installs_only_from_hashed_locks() -> None:
         part for ins in _instructions("Dockerfile.web") if ins.startswith("RUN")
         for part in ins.split("&&") if "uv pip install" in part
     ]
-    assert len(installs) == 3, installs
-    first = " ".join(installs[0].split())
-    assert "--require-hashes --only-binary :all: -r requirements.lock" in first
-    for cmd in installs[1:]:
+    assert len(installs) == 4, installs
+    torch, first = (" ".join(cmd.split()) for cmd in installs[:2])
+    assert "--no-deps --require-hashes --only-binary :all: " in torch
+    assert torch.endswith("-r requirements.torch-cpu.lock")
+    assert "--no-deps --require-hashes --only-binary :all: -r requirements.lock" in first
+    for cmd in installs[2:]:
         assert "--no-deps" in cmd and "--build-constraints requirements.build.lock" in cmd
 
 
@@ -105,7 +107,7 @@ def _lock_entries(name: str) -> dict[str, str]:
     "lock",
     [
         "requirements.lock", "requirements.worker.lock", "requirements.build.lock",
-        "requirements.dev.lock",
+        "requirements.dev.lock", "requirements.torch-cpu.lock",
     ],
 )
 def test_python_locks_hash_every_entry(lock: str) -> None:

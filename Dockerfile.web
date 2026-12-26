@@ -15,6 +15,7 @@
 # image bytes is pinned by digest or hash —
 #   base images and uv           @sha256 digests (above)
 #   third-party Python packages  requirements.lock (--require-hashes, wheels only)
+#   PyTorch, CPU build           requirements.torch-cpu.lock (--require-hashes)
 #   folio-propositions (git)     requirements.vcs.lock (full commit SHA)
 #   build backend (hatchling)    requirements.build.lock (hash-verified constraints)
 #   SPA dependencies             viewer/package-lock.json (npm ci, integrity hashes)
@@ -66,11 +67,17 @@ WORKDIR /app
 
 # Gate 5 step 5: the web dependency closure, exported from uv.lock by
 # scripts/export_image_locks.py (the same set local dev and tests run against).
-#   1. requirements.lock — every third-party package, --require-hashes, and
-#      --only-binary :all: so no sdist is ever compiled.
+#   0. requirements.torch-cpu.lock — PyTorch's CPU build, from PyTorch's index.
+#      The server has no GPU, and PyPI's Linux build brings gigabytes of CUDA.
+#      A separate command, because that index also mirrors other packages.
+#   1. requirements.lock — every other third-party package, --require-hashes, and
+#      --only-binary :all: so no sdist is ever compiled. --no-deps: the file is
+#      the whole closure, and resolving would look for the PyPI torch again.
 #   2. requirements.vcs.lock — git dependencies at the full commit SHA uv.lock
 #      resolved; --no-deps because their requirements are already in (1).
 #   3. the folio_insights project itself from src/, --no-deps.
+# `uv pip check` then confirms that nothing is missing, and check_cpu_torch.py
+# that no GPU package came back.
 # Builds in (2) and (3) run hatchling pinned and hash-verified by
 # requirements.build.lock (--build-constraints).
 # The dependency layers come before COPY src/, so a source change reuses them.
@@ -78,9 +85,13 @@ WORKDIR /app
 # for the local folio-insights install; it and its RECORD line are dropped so
 # the venv does not depend on checkout timestamps.
 # Ordered explicit COPY (Gate 5 step 8) — NEVER `COPY . .`.
-COPY requirements.lock requirements.vcs.lock requirements.build.lock ./
+COPY requirements.torch-cpu.lock requirements.lock requirements.vcs.lock requirements.build.lock ./
 RUN uv venv /opt/venv \
-    && uv pip install --python /opt/venv/bin/python --no-cache \
+    && uv pip install --python /opt/venv/bin/python --no-cache --no-deps \
+        --require-hashes --only-binary :all: \
+        --default-index https://download.pytorch.org/whl/cpu \
+        -r requirements.torch-cpu.lock \
+    && uv pip install --python /opt/venv/bin/python --no-cache --no-deps \
         --require-hashes --only-binary :all: \
         -r requirements.lock \
     && uv pip install --python /opt/venv/bin/python --no-cache --no-deps \
@@ -88,9 +99,12 @@ RUN uv venv /opt/venv \
         -r requirements.vcs.lock
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
+COPY scripts/check_cpu_torch.py ./scripts/
 RUN uv pip install --python /opt/venv/bin/python --no-cache --no-deps \
         --build-constraints requirements.build.lock \
         . \
+    && uv pip check --python /opt/venv/bin/python \
+    && /opt/venv/bin/python scripts/check_cpu_torch.py \
     && for f in /opt/venv/lib/python3.11/site-packages/*.dist-info/uv_cache.json; do \
         [ -e "$f" ] || continue; \
         rm "$f"; sed -i '/\/uv_cache\.json,/d' "$(dirname "$f")/RECORD"; \
