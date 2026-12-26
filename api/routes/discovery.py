@@ -544,7 +544,9 @@ async def get_task_units(corpus_id: str, task_id: str) -> list[dict]:
                     "is_jurisdiction_sensitive": mentions_jurisdiction(u.get("text", "")),
                 })
 
-        return result
+        from api.routes.review import attach_earlier_decisions
+
+        return await attach_earlier_decisions(db, corpus_id, units, result)
 
     finally:
         await db.close()

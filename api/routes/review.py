@@ -33,7 +33,9 @@ The signed body must describe the request exactly:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
@@ -44,6 +46,11 @@ from api.auth import WRITE_GUARD
 from api.services import decision_signatures as signing
 from api.services import proposals as proposal_svc
 from folio_insights.persistence.review_db import present_signature_columns
+from folio_insights.services.earlier_decisions import (
+    DECISIONS_SQL,
+    decisions_on_gone_units,
+    earlier_decisions,
+)
 from folio_insights.proposals.signed_decisions import (
     CORPUS_WIDE_TARGET,
     KIND_UNIT_BULK_APPROVE,
@@ -135,6 +142,28 @@ async def _get_review_status(
     return review
 
 
+#: Corpus -> the units and the decisions on gone units its earlier decisions were found from,
+#: and those decisions. Both change rarely, and finding them reads every unit.
+_earlier: dict[str, tuple[list, list, dict[str, dict[str, Any]]]] = {}
+
+
+async def attach_earlier_decisions(
+    db, corpus: str, all_units: list[dict[str, Any]], shown: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Give each undecided unit in ``shown`` its ``earlier_decision``: the one made before the
+    source changed its text, or ``None``. Nothing is decided by it."""
+    cursor = await db.execute(DECISIONS_SQL, (corpus,))
+    gone = decisions_on_gone_units(all_units, await cursor.fetchall())
+    cached = _earlier.get(corpus)
+    if cached is None or cached[0] is not all_units or cached[1] != gone:
+        found = await asyncio.to_thread(earlier_decisions, all_units, gone)
+        cached = _earlier[corpus] = (all_units, gone, found)
+    for unit in shown:
+        undecided = unit["review_status"] == "unreviewed"
+        unit["earlier_decision"] = cached[2].get(unit["id"]) if undecided else None
+    return shown
+
+
 def _merge_review(unit: dict[str, Any], review: dict[str, Any] | None) -> dict[str, Any]:
     """Merge review decision into unit dict."""
     result = dict(unit)
@@ -172,7 +201,7 @@ async def list_units(
     from api.main import get_db_for_corpus, get_extraction_data
 
     data = get_extraction_data(corpus)
-    units = data.get("units", [])
+    units = all_units = data.get("units", [])
 
     # Filter by concept IRI (with special virtual IRIs)
     if concept_iri:
@@ -206,7 +235,7 @@ async def list_units(
         for unit in units:
             review = await _get_review_status(db, unit["id"], signed_columns=signed_columns)
             results.append(_merge_review(unit, review))
-        return results
+        return await attach_earlier_decisions(db, corpus, all_units, results)
     finally:
         await db.close()
 
@@ -381,11 +410,10 @@ async def review_stats(
     db = await get_db_for_corpus(corpus)
     try:
         cursor = await db.execute(
-            "SELECT status, COUNT(*) FROM review_decisions WHERE corpus_name = ? GROUP BY status",
-            (corpus,),
-        )
-        rows = await cursor.fetchall()
-        counts = {row[0]: row[1] for row in rows}
+            "SELECT unit_id, status FROM review_decisions WHERE corpus_name = ?", (corpus,))
+        # A decision on a text the source no longer has is no progress on this corpus.
+        present = {u["id"] for u in units}
+        counts = Counter(row[1] for row in await cursor.fetchall() if row[0] in present)
 
         approved = counts.get("approved", 0)
         rejected = counts.get("rejected", 0)
