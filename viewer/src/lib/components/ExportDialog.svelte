@@ -101,7 +101,7 @@
 	// and validation exports require one, and a plain link cannot send it.
 	async function download(formats: string[]) {
 		downloadError = '';
-		const result = await downloadExport(corpusId, formats);
+		const result = await downloadExport(corpusId, formats, undefined, optChangelog);
 		if ('error' in result) downloadError = `Download failed: ${result.error}`;
 	}
 

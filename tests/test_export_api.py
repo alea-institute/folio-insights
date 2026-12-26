@@ -265,6 +265,19 @@ async def test_export_bundle_returns_zip(
         assert any(n.endswith(".md") for n in names)
 
 
+@pytest.mark.parametrize("wanted", [True, False])
+async def test_export_bundle_holds_a_changelog_only_if_wanted(
+    client: AsyncClient, configure_tmp_output: Path, wanted: bool
+):
+    corpus_id = await _seed_corpus_with_approved_tasks(configure_tmp_output, client)
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/export/bundle",
+                             json={"formats": ["ttl"], "changelog": wanted})
+    assert resp.status_code == 200
+    names = zipfile.ZipFile(BytesIO(resp.content)).namelist()
+    assert ("CHANGELOG.md" in names) is wanted
+    assert any(name.endswith(".ttl") for name in names)
+
+
 async def test_export_bundle_404_no_approved(
     client: AsyncClient, configure_tmp_output: Path
 ):
