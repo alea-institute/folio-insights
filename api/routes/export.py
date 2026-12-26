@@ -312,6 +312,7 @@ class BundleRequest(BaseModel):
     when the corpus has no approved tasks, matching sibling export routes.
     """
     formats: list[str] = ["owl", "ttl"]
+    changelog: bool = True  # whether an OWL or Turtle bundle holds CHANGELOG.md
 
 
 @router.post("/corpus/{corpus_id}/export/bundle")
@@ -353,7 +354,7 @@ async def export_bundle(
             files_to_bundle[f"folio-insights-{corpus_id}.owl"] = rdfxml
         if "ttl" in requested:
             files_to_bundle[f"folio-insights-{corpus_id}.ttl"] = turtle
-        if changelog:
+        if changelog and body.changelog:
             files_to_bundle["CHANGELOG.md"] = changelog
 
     # JSON-LD

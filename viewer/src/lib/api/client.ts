@@ -677,6 +677,7 @@ export async function downloadExport(
 	corpusId: string,
 	formats: string[],
 	save: (blob: Blob, filename: string) => void = saveBlob,
+	changelog = true,
 ): Promise<{ success: true } | { error: string }> {
 	if (formats.length === 0) return { error: 'No export format selected' };
 	const corpus = encodeURIComponent(corpusId);
@@ -692,7 +693,7 @@ export async function downloadExport(
 		init = {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ formats }),
+			body: JSON.stringify({ formats, ...(changelog ? {} : { changelog }) }),
 		};
 		filename = `folio-insights-${corpusId}-export.zip`;
 	}
