@@ -17,6 +17,7 @@ from folio_insights.models.task import (
     TaskCandidate,
     TaskHierarchy,
 )
+from folio_insights.persistence.review_db import recover_removed_labels
 from folio_insights.pipeline.discovery.orchestrator import TaskDiscoveryOrchestrator
 from folio_insights.pipeline.discovery.stages.base import DiscoveryStage
 from folio_insights.pipeline.discovery.stages.cross_source_merging import CrossSourceMergingStage
@@ -263,6 +264,41 @@ async def test_a_merge_of_a_task_with_an_old_id_stays(corpus: Corpus, when: str)
         assert [(t[0], t[4]) for t in corpus.tasks()] == [
             ("Leading", "u1 u2"), ("Motions", "u3 u4 u5 u6 u7")]
         assert job.orphan_unit_ids == []
+
+
+@pytest.mark.parametrize(("state", "why"), [
+    ("missing", "is missing"), ("damaged", "cannot be read"), ("no tasks", "cannot be read"),
+    ("a folder", "cannot be read"), ("another run", "comes from another run"), ("intact", None)])
+async def test_a_run_says_when_it_cannot_keep_an_older_merge(
+    corpus: Corpus, caplog: pytest.LogCaptureFixture, state: str, why: str | None,
+) -> None:
+    await corpus.discover()
+    file = corpus.dir / "discovery.json"
+    of_another_run = file.read_text(encoding="utf-8")
+    give_old_ids(corpus)
+    await merge_by_api(corpus, "Junk", "Motions")
+    corpus.sql("DROP TABLE IF EXISTS removed_task_labels")  # as the version before the upgrade
+    if state in ("missing", "a folder"):
+        file.unlink()
+        if state == "a folder":
+            file.mkdir()
+    elif state != "intact":
+        file.write_text({"damaged": "{", "no tasks": "{}", "another run": of_another_run}[state],
+                        encoding="utf-8")
+    caplog.clear()
+    await recover_removed_labels(corpus.dir / "review.db", corpus.name, file)
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == ([] if not why else [
+        f"discovery.json of corpus 'c' {why}; older merges that may come undone: 1"])
+    assert str(corpus.tmp) not in caplog.text
+
+
+async def test_a_run_without_an_older_merge_says_nothing(
+    corpus: Corpus, caplog: pytest.LogCaptureFixture,
+) -> None:
+    await merge_by_api(corpus, "Junk", "Motions")
+    (corpus.dir / "discovery.json").unlink()
+    await corpus.discover()
+    assert "older merge" not in caplog.text
 
 
 @pytest.mark.parametrize("target", ["Junk", "Motions", "By hand"])
