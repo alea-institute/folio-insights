@@ -14,6 +14,12 @@ import json
 from pathlib import Path
 
 
+def _task_iri(task: dict, iri_map: dict[str, str]) -> str:
+    """A task's FOLIO IRI, else the one made for it, as ``rdfs:subClassOf`` names it.
+    A task without a FOLIO concept holds ``None``, not a missing key."""
+    return task.get("folio_iri") or iri_map.get(task["id"], "")
+
+
 class JSONLDBuilder:
     """Build per-task JSON-LD chunks for RAG consumption."""
 
@@ -37,7 +43,7 @@ class JSONLDBuilder:
         """
         chunk: dict = {
             "@context": "./context.jsonld",
-            "@id": task.get("folio_iri", iri_map.get(task["id"], "")),
+            "@id": _task_iri(task, iri_map),
             "@type": "owl:Class",
             "rdfs:label": task.get("label", ""),
             "fi:isProcedural": task.get("is_procedural", False),
@@ -52,7 +58,7 @@ class JSONLDBuilder:
         if subtasks:
             chunk["fi:subtasks"] = [
                 {
-                    "@id": st.get("folio_iri", iri_map.get(st["id"], "")),
+                    "@id": _task_iri(st, iri_map),
                     "rdfs:label": st.get("label", ""),
                 }
                 for st in subtasks
