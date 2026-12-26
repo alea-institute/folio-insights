@@ -305,6 +305,6 @@ class OWLSerializer:
             f"Contradiction between {contradiction.get('unit_id_a', '?')} "
             f"and {contradiction.get('unit_id_b', '?')} "
             f"(type: {contradiction.get('contradiction_type', 'unknown')}, "
-            f"resolution: {contradiction.get('resolution', 'unresolved')})"
+            f"resolution: {contradiction.get('resolution') or 'unresolved'})"
         )
         g.add((task_iri, FOLIO_INSIGHTS.contradictionNote, Literal(note)))

@@ -246,7 +246,7 @@ class TaskExporter:
                     f'<td>{escape(str(c.get("unit_id_a", "")))}</td>'
                     f'<td>{escape(str(c.get("unit_id_b", "")))}</td>'
                     f'<td>{escape(str(c.get("contradiction_type", "")))}</td>'
-                    f'<td>{escape(str(c.get("resolution", "unresolved")))}</td>'
+                    f'<td>{escape(str(c.get("resolution") or "unresolved"))}</td>'
                     f"</tr>"
                 )
             contra_html = (
