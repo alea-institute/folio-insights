@@ -22,8 +22,8 @@ def _mk(framework: str, axiom: str, iri_seed: str) -> ShardFixture:
     )
 
 
-def test_centroid_per_framework() -> None:
-    shards = [
+def _three_frameworks() -> list[ShardFixture]:
+    return [
         _mk("CommonLaw", "Consideration requires bargained-for detriment.", "a1"),
         _mk("CommonLaw", "Consideration is benefit to promisor or detriment to promisee.", "a2"),
         _mk("CommonLaw", "Practical benefit can constitute fresh consideration.", "a3"),
@@ -34,7 +34,11 @@ def test_centroid_per_framework() -> None:
         _mk("FRE", "Consideration of expert methodology reliability.", "c2"),
         _mk("FRE", "Factors considered in relevance determination.", "c3"),
     ]
-    cluster = build_prototype_cluster(shards)
+
+
+@pytest.mark.usefixtures("embedder")
+def test_centroid_per_framework() -> None:
+    cluster = build_prototype_cluster(_three_frameworks())
     assert len(cluster.centroids) == 3
     for fw, centroid in cluster.centroids.items():
         assert isinstance(centroid, np.ndarray), fw
@@ -44,10 +48,17 @@ def test_centroid_per_framework() -> None:
     d_ba = centroid_distance_signal(cluster, "FRE", "CommonLaw")
     assert d_ab == pytest.approx(d_ba)
     assert 0.0 <= d_ab <= 2.0
+    # Evidence-score discipline — this is NOT a polysemy verdict
+    assert cluster.cluster_id.startswith("fi:PrototypeCluster_")
+
+
+@pytest.mark.usefixtures("real_embedder")
+def test_evidentiary_weighing_is_further_from_contract_consideration() -> None:
+    """What the model says, so only the model can answer."""
+    cluster = build_prototype_cluster(_three_frameworks())
+    d_ab = centroid_distance_signal(cluster, "CommonLaw", "FRE")
     # FRE axioms (evidentiary weighing) should be further from CommonLaw than Restatement is
     d_cl_rest = centroid_distance_signal(cluster, "CommonLaw", "Restatement")
     assert d_ab > d_cl_rest, (
         f"Expected FRE further from CommonLaw ({d_ab:.3f}) than Restatement ({d_cl_rest:.3f})"
     )
-    # Evidence-score discipline — this is NOT a polysemy verdict
-    assert cluster.cluster_id.startswith("fi:PrototypeCluster_")

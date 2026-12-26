@@ -182,6 +182,7 @@ def test_certification_sample_must_be_meaningful() -> None:
 # ── 4. shipped seeds on the production path ─────────────────────────────────
 
 
+@pytest.mark.usefixtures("embedder")
 def test_shipped_seeds_fire_through_the_p1_cluster_path() -> None:
     from folio_insights.polysemy.candidates import polysemy_candidates
     from folio_insights.polysemy.detector import detect_polysemy

@@ -118,6 +118,7 @@ def test_missing_members_follow_requested_axes_and_preserve_candidates() -> None
     assert source.candidates == []
 
 
+@pytest.mark.usefixtures("embedder")
 def test_candidate_runs_through_the_detector() -> None:
     """End to end: cluster -> candidate -> prototype cluster -> Rule 1 on seeds."""
     registry = FrameworkRegistry.with_defaults()

@@ -86,6 +86,7 @@ def _build_job_with_hierarchy(
     )
 
 
+@pytest.mark.usefixtures("embedder")
 def test_cross_source_merging_by_embedding():
     """CrossSourceMergingStage merges tasks with very similar labels
     from different source files via embedding similarity."""
