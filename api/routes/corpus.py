@@ -263,6 +263,30 @@ async def delete_corpus(corpus_id: str) -> None:
     shutil.rmtree(cdir)
 
 
+def _remove_file(corpus_id: str, filename: str) -> None:
+    # Only a listed name is removed, so no path leads outside the corpus's sources.
+    sources = _sources_dir(corpus_id)
+    file = next((f for f in _source_files(corpus_id)
+                 if f.relative_to(sources).as_posix() == filename), None)
+    if file is None:
+        raise HTTPException(status_code=404, detail=f"File '{filename}' not found")
+    job = get_runtime().queue.latest_for(EXTRACT_KIND, corpus_id)
+    if job is not None and job.status is JobStatus.RUNNING:
+        raise HTTPException(
+            status_code=409, detail="The corpus is being processed; remove the file once that ends")
+    file.unlink()
+
+
+@router.delete("/corpora/{corpus_id}/files/{filename:path}", status_code=204)
+async def remove_corpus_file(corpus_id: str, filename: str) -> None:
+    """Remove a source file, named as the file list names it.
+
+    The units read from it stay until the corpus is processed again, which drops them."""
+    if not _corpus_meta_path(corpus_id).exists():
+        raise HTTPException(status_code=404, detail=f"Corpus '{corpus_id}' not found")
+    await asyncio.to_thread(_remove_file, corpus_id, filename)
+
+
 @router.get("/corpora/{corpus_id}/files")
 async def list_corpus_files(corpus_id: str) -> list[dict]:
     """List a corpus's source files, and what the last run did with each."""

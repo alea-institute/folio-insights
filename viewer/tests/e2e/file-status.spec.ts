@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockApi } from './mock-api';
 
 test('the file list says what the last run did with each file', async ({ page }, testInfo) => {
 	const file = (filename: string, status: string, error: string | null = null) =>
@@ -26,4 +27,38 @@ test('the file list says what the last run did with each file', async ({ page },
 	await expect(row('scan.pdf')).toContainText('Not read: no text could be read');
 	await expect(row('new.md').getByRole('img', { name: 'Status: Not processed' })).toBeAttached();
 	await page.screenshot({ path: testInfo.outputPath('files.png') });
+});
+
+test('Remove deletes the file on the server, once confirmed', async ({ page }) => {
+	const name = 'smith & co/notes #1.md';
+	let status = 409;
+	let there = true;
+	const calls = await mockApi(page, ({ method, path }) => {
+		if (method === 'DELETE') {
+			there = status !== 204;
+			return { status, json: { detail: 'The corpus is being processed' } };
+		}
+		if (path.endsWith('/files')) return { json: there ? [{ filename: name, size_bytes: 1, format: 'md' }] : [] };
+	});
+	await page.goto('/upload');
+	const remove = page.getByRole('button', { name: `Remove ${name}` });
+	const deletes = () => calls.filter((c) => c.method === 'DELETE').map((c) => c.path);
+
+	await remove.focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Keep File' }).click();
+	expect(deletes()).toEqual([]);
+
+	await remove.focus();
+	await page.keyboard.press('Enter');
+	const dialog = page.getByRole('alertdialog', { name: `Remove ${name}` });
+	await dialog.getByRole('button', { name: 'Remove File' }).click();
+	await expect(dialog).toContainText('File not removed. The corpus is being processed.');
+	await expect(remove).toBeAttached();
+
+	status = 204;
+	await dialog.getByRole('button', { name: 'Remove File' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('No documents yet')).toBeVisible();
+	expect(new Set(deletes())).toEqual(new Set(['/corpora/alpha/files/smith%20%26%20co/notes%20%231.md']));
 });

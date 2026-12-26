@@ -26,10 +26,10 @@
 		closeDiscoveryStream,
 		resetDiscovery,
 	} from '$lib/stores/discovery';
-	import { uploadFiles, fetchCorpusFiles } from '$lib/api/client';
+	import { uploadFiles, fetchCorpusFiles, removeCorpusFile } from '$lib/api/client';
 	import type { CorpusFile } from '$lib/api/client';
 	import { newestLoad } from '$lib/latest';
-	import { clearNotice, notice, reportFailure } from '$lib/stores/notice';
+	import { clearNotice, notice, readableError, reportFailure } from '$lib/stores/notice';
 	import { pickSources, skippedMessage } from '$lib/sources';
 	import {
 		submitJob,
@@ -50,6 +50,7 @@
 		type LLMSession,
 	} from '$lib/stores/llmKey';
 
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import CorpusSidebar from '$lib/components/CorpusSidebar.svelte';
 	import UploadZone from '$lib/components/UploadZone.svelte';
 	import FileListView from '$lib/components/FileList.svelte';
@@ -349,8 +350,25 @@
 		}
 	}
 
-	function handleRemoveFile(filename: string) {
-		files = files.filter((f) => f.filename !== filename);
+	/** The file the reviewer asked to remove, until they confirm or decline. */
+	let removing = $state<{ corpusId: string; filename: string } | null>(null);
+	let removeBusy = $state(false);
+	let removeError = $state('');
+
+	async function confirmRemove() {
+		if (!removing) return;
+		removeBusy = true;
+		removeError = '';
+		const { corpusId, filename } = removing;
+		const result = await removeCorpusFile(corpusId, filename);
+		removeBusy = false;
+		if (result && 'error' in result) {
+			removeError = `File not removed. ${readableError(result.error)}`;
+			return;
+		}
+		removing = null;
+		loadCorpora(); // its file count changed
+		if ($selectedCorpus?.id === corpusId) await loadFiles(corpusId);
 	}
 
 	onDestroy(() => {
@@ -512,7 +530,9 @@
 				{#if processed || discovering}
 					{@render discovery()}
 				{/if}
-				<FileListView {files} onremove={handleRemoveFile} />
+				<FileListView {files} onremove={(filename) => {
+					if ($selectedCorpus) removing = { corpusId: $selectedCorpus.id, filename };
+				}} />
 			</div>
 		{/if}
 
@@ -524,6 +544,20 @@
 			confirmLabel={dialogConfirm}
 			onsubmit={runDialog}
 			onclose={() => (dialog = { ...dialog, open: false })}
+		/>
+
+		<ConfirmDialog
+			open={removing !== null}
+			title={`Remove ${removing?.filename ?? ''}`}
+			message="This permanently deletes the file from the corpus. Its knowledge units stay until you process the corpus again."
+			confirmLabel="Remove File"
+			dismissLabel="Keep File"
+			variant="destructive"
+			loading={removeBusy}
+			busyLabel="Removing..."
+			errorMessage={removeError}
+			onconfirm={confirmRemove}
+			ondismiss={() => { removing = null; removeError = ''; }}
 		/>
 
 		<!-- Screen reader announcements -->
