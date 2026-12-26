@@ -85,6 +85,12 @@ export function startProcessingStream(corpusId: string): void {
 		eventSource = null;
 	});
 
+	// Each connection, a renewed one too, sends the job's whole activity again.
+	eventSource.onopen = () => {
+		activityLog.set([]);
+		sseState.set('connected');
+	};
+
 	eventSource.onerror = () => {
 		sseState.set('reconnecting');
 	};

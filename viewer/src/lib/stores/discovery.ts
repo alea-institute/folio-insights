@@ -86,6 +86,12 @@ export function startDiscoveryStream(corpusId: string): void {
 		eventSource = null;
 	});
 
+	// Each connection, a renewed one too, sends the job's whole activity again.
+	eventSource.onopen = () => {
+		discoveryLog.set([]);
+		discoverySseState.set('connected');
+	};
+
 	eventSource.onerror = () => {
 		discoverySseState.set('reconnecting');
 	};
