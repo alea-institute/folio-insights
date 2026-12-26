@@ -7,6 +7,14 @@
 	let dragover = $state(false);
 	let fileInput: HTMLInputElement;
 	let folderInput: HTMLInputElement;
+
+	function picked(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		if (input.files?.length) onfiles(input.files);
+		// The browser reports a choice only when it differs from the last, and a file may be
+		// sent again: after a failed upload, or once it was edited.
+		input.value = '';
+	}
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -43,18 +51,14 @@
 		multiple
 		accept={SOURCE_EXTENSIONS.join(',')}
 		style="display:none"
-		onchange={(e) => {
-			if (e.currentTarget.files?.length) onfiles(e.currentTarget.files);
-		}}
+		onchange={picked}
 	/>
 	<input
 		bind:this={folderInput}
 		type="file"
 		webkitdirectory
 		style="display:none"
-		onchange={(e) => {
-			if (e.currentTarget.files?.length) onfiles(e.currentTarget.files);
-		}}
+		onchange={picked}
 	/>
 
 	<svg
