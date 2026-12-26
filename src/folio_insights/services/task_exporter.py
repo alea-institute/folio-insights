@@ -383,11 +383,13 @@ tr.resolved {{ background: rgba(100, 255, 218, 0.05); }}
         owl_path = output_dir / "folio-insights.owl"
         ttl_path = output_dir / "folio-insights.ttl"
 
-        # Changelog: archive previous, generate diff
+        # Changelog: against the last export that differs from this one. The viewer exports three
+        # times per download, and a repeat must not hide what changed. Turtle's order is stable.
         changelog_gen = ChangelogGenerator()
-        prev_graph = changelog_gen.load_previous_graph(owl_path)
-        changelog_gen.archive_current(owl_path)
-        changelog = changelog_gen.generate(graph, prev_graph, corpus)
+        if not ttl_path.exists() or ttl_path.read_text(encoding="utf-8") != turtle:
+            changelog_gen.archive_current(owl_path)
+        changelog = changelog_gen.generate(
+            graph, changelog_gen.load_previous_graph(owl_path), corpus)
 
         owl_path.write_text(rdfxml, encoding="utf-8")
         ttl_path.write_text(turtle, encoding="utf-8")
