@@ -148,8 +148,9 @@ async def upload_files(
     """Upload one or more files to a corpus.
 
     Accepts individual files in 13 supported formats plus ZIP archives.
-    ZIP archives are extracted server-side with path traversal protection; ``skipped`` names
-    the files in them that extraction cannot read.
+    ZIP archives are extracted server-side with path traversal protection.
+
+    ``skipped`` names the files in them that extraction cannot read.
     """
     # Validate corpus exists
     if not _corpus_meta_path(corpus_id).exists():
