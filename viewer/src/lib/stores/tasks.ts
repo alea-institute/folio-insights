@@ -140,6 +140,7 @@ export async function loadTaskTree(corpusId: string, mode?: string): Promise<voi
 		}
 	} else {
 		taskTreeData.set([]);
+		reportFailure('Tasks not loaded.', result.error);
 	}
 }
 
@@ -187,6 +188,7 @@ export async function loadTaskUnits(corpusId: string, taskId: string): Promise<v
 	} else {
 		taskUnits.set([]);
 		selectedUnitId.set(null);
+		reportFailure('Units not loaded.', result.error);
 	}
 }
 

@@ -70,6 +70,7 @@ export async function loadTree(corpus: string): Promise<boolean> {
 	const isNewest = treeLoad();
 	const result = await fetchTree(corpus);
 	if (!isNewest()) return false;
+	if ('error' in result) reportFailure('Concepts not loaded.', result.error);
 	treeData.set('error' in result ? [] : result);
 	return !('error' in result);
 }
@@ -84,18 +85,16 @@ export async function loadUnits(
 ): Promise<void> {
 	const isNewest = unitsLoad();
 	loading.set(true);
+	// The list leaves the screen now, so no key may decide a unit of it.
+	selectedUnit.set(null);
 	const result = await fetchUnits(corpus, conceptIri, confidence);
 	if (!isNewest()) return;
 	if ('error' in result) {
 		units.set([]);
+		reportFailure('Units not loaded.', result.error);
 	} else {
 		units.set(result);
-		// Auto-select first unit
-		if (result.length > 0) {
-			selectedUnit.set(result[0]);
-		} else {
-			selectedUnit.set(null);
-		}
+		selectedUnit.set(result[0] ?? null); // Auto-select first unit
 	}
 	loading.set(false);
 }
