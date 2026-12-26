@@ -14,7 +14,7 @@ from folio_insights.models.knowledge_unit import (
     KnowledgeUnit,
     Span,
 )
-from tests.embedding import embedder_or_stand_in, missing_model
+from tests.embedding import embedder_or_stand_in, missing_model, stand_in
 
 
 # marker -> (environment flag that must be "1", why the marked tests are opt-in)
@@ -87,6 +87,13 @@ def _api_auth_loopback_open(monkeypatch: pytest.MonkeyPatch):
 def embedder():
     """The embedding model, or a deterministic stand-in where it cannot load."""
     with embedder_or_stand_in():
+        yield
+
+
+@pytest.fixture
+def word_vectors():
+    """The stand-in on every machine: for a test that says which texts are near."""
+    with stand_in():
         yield
 
 

@@ -107,8 +107,7 @@ def test_folio_mapping_resolves_concepts():
             assert c.label  # label should be preserved
 
 
-@pytest.mark.usefixtures("embedder")
-def test_content_clustering_discovers_implicit_tasks():
+def test_content_clustering_discovers_implicit_tasks(word_vectors, monkeypatch):
     """ContentClusteringStage clusters units by embedding similarity
     and creates TaskCandidates for clusters not already covered by
     heading-based candidates."""
@@ -134,18 +133,15 @@ def test_content_clustering_discovers_implicit_tasks():
     )
 
     stage = ContentClusteringStage()
+    monkeypatch.setattr(stage, "_get_llm", lambda: None)
     result = asyncio.run(stage.execute(job))
 
-    # At least the three similar units should form a cluster candidate
-    clustering_candidates = [
-        c for c in result.task_candidates if c.source_signal == "clustering"
-    ]
-    # May or may not cluster depending on threshold, but stage should complete
-    assert isinstance(clustering_candidates, list)
+    # The three similar units form one cluster candidate, and the fourth stays out
+    [candidate] = [c for c in result.task_candidates if c.source_signal == "clustering"]
+    assert set(candidate.knowledge_unit_ids) == {"u1", "u2", "u3"}
 
 
-@pytest.mark.usefixtures("embedder")
-def test_implicit_task_discovery_via_llm():
+def test_implicit_task_discovery_via_llm(word_vectors, monkeypatch):
     """When LLMBridge is unavailable, ContentClusteringStage uses
     word-based label generation for discovered clusters."""
     pytest.importorskip("sentence_transformers")
@@ -156,9 +152,9 @@ def test_implicit_task_discovery_via_llm():
 
     units = [
         _make_unit("u1", "Opening statement should tell a compelling story", []),
-        _make_unit("u2", "Your opening statement must establish the narrative", []),
-        _make_unit("u3", "Begin opening statement by outlining your story theory", []),
-        _make_unit("u4", "The opening statement sets the stage for the entire trial", []),
+        _make_unit("u2", "Your opening statement must tell the story", []),
+        _make_unit("u3", "Begin an opening statement with a compelling story", []),
+        _make_unit("u4", "An opening statement should tell one story", []),
     ]
 
     job = DiscoveryJob(
@@ -169,14 +165,12 @@ def test_implicit_task_discovery_via_llm():
     )
 
     stage = ContentClusteringStage()
+    monkeypatch.setattr(stage, "_get_llm", lambda: None)
     result = asyncio.run(stage.execute(job))
 
-    # Without LLM, any clustering candidates should use word-based labels
-    for candidate in result.task_candidates:
-        if candidate.source_signal == "clustering":
-            # Label should be a non-empty string (word-based fallback)
-            assert isinstance(candidate.label, str)
-            assert len(candidate.label) > 0
+    # Without an LLM, the cluster's label comes from its units' words
+    [candidate] = [c for c in result.task_candidates if c.source_signal == "clustering"]
+    assert {"opening", "statement"} <= set(candidate.label.lower().split())
 
 
 def test_weighted_blend_confidence():
