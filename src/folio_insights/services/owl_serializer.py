@@ -198,9 +198,10 @@ class OWLSerializer:
         label = task.get("edited_label") or task["label"]
         g.add((task_iri, RDFS.label, _text(label)))
 
-        # Subclass relationship (only to a parent that has an IRI)
+        # Subclass relationship (only to a parent that has an IRI, and not to itself: a task
+        # and its parent may name one FOLIO concept)
         parent_id = task.get("parent_task_id")
-        if parent_id and task_iri_lookup.get(parent_id):
+        if parent_id and task_iri_lookup.get(parent_id, folio_iri) != folio_iri:
             parent_iri = URIRef(task_iri_lookup[parent_id])
             g.add((task_iri, RDFS.subClassOf, parent_iri))
 

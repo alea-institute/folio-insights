@@ -49,9 +49,9 @@ class JSONLDBuilder:
             "fi:isProcedural": task.get("is_procedural", False),
         }
 
-        # Subclass reference to parent
+        # Subclass reference to parent, unless both name one FOLIO concept
         parent_id = task.get("parent_task_id")
-        if parent_id and parent_id in iri_map:
+        if parent_id and iri_map.get(parent_id, iri_map.get(task["id"])) != iri_map.get(task["id"]):
             chunk["rdfs:subClassOf"] = {"@id": iri_map[parent_id]}
 
         # Subtasks
