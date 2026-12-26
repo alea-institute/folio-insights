@@ -204,7 +204,10 @@
 						role="heading"
 						aria-level={3}
 						onclick={() => toggleGroup(group.type)}
-						onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(group.type); } }}
+						onkeydown={(e) => {
+							if (e.target !== e.currentTarget) return; // a key meant for Approve All
+							if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(group.type); }
+						}}
 						tabindex="0"
 					>
 						<span class="group-chevron">
@@ -382,7 +385,8 @@
 		background: var(--surface2);
 	}
 
-	.group-header:hover .approve-all-btn {
+	.group-header:hover .approve-all-btn,
+	.group-header:focus-within .approve-all-btn {
 		opacity: 1;
 	}
 
@@ -411,6 +415,15 @@
 		transition: opacity 150ms;
 		padding: 2px 6px;
 		border-radius: 3px;
+	}
+
+	/* A touch screen has no hover: always show the button, large enough to tap. */
+	@media (hover: none), (any-pointer: coarse) {
+		.approve-all-btn {
+			opacity: 1;
+			min-height: 32px;
+			padding: 2px 10px;
+		}
 	}
 
 	.approve-all-btn:hover {

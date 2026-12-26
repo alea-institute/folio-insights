@@ -97,3 +97,37 @@ test('a collapsed group offers no Approve All', async ({ page }) => {
 	await heading.click();
 	await expect(button).toHaveCount(2);
 });
+
+test('Approve All shows on keyboard focus, and Enter or Space approves', async ({ page }) => {
+	const calls = await mockApi(page);
+	await page.goto('/tasks');
+	const heading = page.getByRole('heading', { name: 'Principles' });
+	const button = heading.getByRole('button', { name: 'Approve All' });
+	await expect(button).toHaveCSS('opacity', '0');
+	await heading.focus();
+	await expect(button).toHaveCSS('opacity', '1');
+	for (const [i, key] of ['Enter', 'Space'].entries()) {
+		await page.keyboard.press('Tab');
+		await expect(button).toBeFocused();
+		await expect(button).toHaveCSS('opacity', '1');
+		await page.keyboard.press(key);
+		await expect.poll(() => writes(calls).length).toBe(i + 1);
+		await expect(page.getByText('Text of T1-1')).toBeVisible(); // the group stays open
+		await heading.focus();
+	}
+	expect(calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual(['/units/bulk-approve', '/units/bulk-approve']);
+});
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true, isMobile: true });
+
+	test('Approve All shows without hover and takes a tap', async ({ page }) => {
+		const calls = await mockApi(page);
+		await page.goto('/tasks');
+		const button = page.getByRole('button', { name: 'Approve All', exact: true }).first();
+		await expect(button).toHaveCSS('opacity', '1');
+		expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+		await button.tap();
+		await expect.poll(() => calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual(['/units/bulk-approve']);
+	});
+});
