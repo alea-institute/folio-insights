@@ -41,6 +41,7 @@
 	let showExportDialog = $state(false);
 	let createError = $state('');
 	let shortcutsRef: KeyboardShortcuts | undefined = $state();
+	let treeRef: TaskTree | undefined = $state();
 
 	// An export takes edited tasks too: the reviewer kept them under a corrected label.
 	let hasApprovedTasks = $derived(
@@ -267,6 +268,7 @@
 		const currentIdx = nodes.findIndex((n) => n.id === $selectedTaskId);
 		const nextIdx = Math.max(0, Math.min(nodes.length - 1, currentIdx + direction));
 		$selectedTaskId = nodes[nextIdx].id;
+		treeRef?.reveal(nodes[nextIdx]);
 	}
 </script>
 
@@ -306,7 +308,7 @@
 				New Task
 			</button>
 		</div>
-		<TaskTree onselecttask={selectTask} />
+		<TaskTree bind:this={treeRef} onselecttask={selectTask} />
 	</div>
 
 	<!-- Horizontal Divider -->
