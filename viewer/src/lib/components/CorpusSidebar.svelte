@@ -308,6 +308,15 @@
 		opacity: 1;
 	}
 
+	/* A touch screen has no hover to bring the button up. */
+	@media (hover: none), (any-pointer: coarse) {
+		.delete-btn {
+			opacity: 1;
+			width: 44px;
+			height: 44px;
+		}
+	}
+
 	.empty-list {
 		padding: var(--lg);
 		text-align: center;
