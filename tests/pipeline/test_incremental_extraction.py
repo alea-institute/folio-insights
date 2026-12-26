@@ -139,6 +139,12 @@ async def test_removing_a_source_alone_updates_the_output(corpus: Corpus) -> Non
 
     assert set(corpus.ids()) == {"alpha"} and corpus.documents() == ["a.xml"]
 
+    (corpus.src / "a.xml").unlink()  # the last one: a run with nothing to read empties the output
+
+    await corpus.process()
+
+    assert corpus.ids() == {} and corpus.documents() == []
+
 
 @pytest.mark.parametrize("damage", ["missing", "torn", "no-units"])
 async def test_unusable_previous_output_reprocesses_everything(corpus: Corpus, damage: str) -> None:

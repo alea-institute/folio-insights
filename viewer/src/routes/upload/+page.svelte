@@ -78,6 +78,8 @@
 			$processingStatus === 'complete' ||
 			$corpora.find((c) => c.id === $selectedCorpus?.id)?.processing_status === 'completed'
 	);
+	/** A run wrote output, even if a later one failed. With every file removed, one more run clears it. */
+	let hasUnits = $derived(processed || !!$corpora.find((c) => c.id === $selectedCorpus?.id)?.last_processed);
 	let discovering = $derived($discoveryStatus === 'processing' || $discoveryStatus === 'paused');
 
 	// Load files when corpus changes
@@ -515,7 +517,7 @@
 				<UploadZone onfiles={handleFiles} disabled={uploading} />
 				<ProcessButton
 					onclick={handleProcess}
-					disabled={files.length === 0 || uploading || discovering}
+					disabled={(files.length === 0 && !hasUnits) || uploading || discovering}
 					status={$processingStatus}
 				/>
 				{#if $processingStatus === 'cancelled'}

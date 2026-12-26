@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockApi } from './mock-api';
+import { corpus, mockApi } from './mock-api';
 
 test('the file list says what the last run did with each file', async ({ page }, testInfo) => {
 	const file = (filename: string, status: string, error: string | null = null) =>
@@ -62,3 +62,28 @@ test('Remove deletes the file on the server, once confirmed', async ({ page }) =
 	await expect(page.getByText('No documents yet')).toBeVisible();
 	expect(new Set(deletes())).toEqual(new Set(['/corpora/alpha/files/smith%20%26%20co/notes%20%231.md']));
 });
+
+for (const [when, state, canProcess] of [
+	['a processed corpus', { processing_status: 'completed' }, true],
+	['a corpus whose last run failed', { processing_status: 'failed', last_processed: '2026-01-01T00:00:00Z' }, true],
+	['a corpus never processed', { processing_status: 'not_processed' }, false],
+] as const) {
+	test(`with its last file removed, ${when} ${canProcess ? 'can' : 'cannot'} be processed`, async ({ page }) => {
+		let there = true;
+		await mockApi(page, ({ method, path }) => {
+			if (method === 'DELETE') {
+				there = false;
+				return { status: 204, json: null };
+			}
+			if (path === '/corpora') return { json: [corpus('alpha', state)] };
+			if (path.endsWith('/job')) return { status: 404, json: { detail: 'No job' } };
+			if (path.endsWith('/files')) return { json: there ? [{ filename: 'a.md', size_bytes: 1, format: 'md' }] : [] };
+		});
+		await page.goto('/upload');
+		await page.getByRole('button', { name: 'Remove a.md' }).focus();
+		await page.keyboard.press('Enter');
+		await page.getByRole('button', { name: 'Remove File' }).click();
+		await expect(page.getByText('No documents yet')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Process Corpus' })).toBeEnabled({ enabled: canProcess });
+	});
+}
