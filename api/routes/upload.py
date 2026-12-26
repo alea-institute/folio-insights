@@ -120,7 +120,9 @@ def _extract_zip(
     """Write the entries, of those ``_check_zip`` accepted, that extraction can read.
 
     Returns each one's filename and size, and the names of the others: stored, those would
-    stay in the file list as "pending" for good."""
+    stay in the file list as "pending" for good. Clutter is left out unnamed, whatever its
+    extension: the file list hides ".notes.md", yet extraction would read it."""
+    entries = [(info, target) for info, target in entries if not _CLUTTER.match(target.name)]
     skipped = [target.name for _, target in entries if target.suffix.lower() not in _READABLE]
     entries = [(info, target) for info, target in entries if target.suffix.lower() in _READABLE]
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -129,10 +131,7 @@ def _extract_zip(
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as src, replacing(target, binary=True) as dst:
                 shutil.copyfileobj(src, dst)
-    return (
-        [{"filename": target.name, "size": info.file_size} for info, target in entries],
-        [name for name in skipped if not _CLUTTER.match(name)],
-    )
+    return [{"filename": target.name, "size": info.file_size} for info, target in entries], skipped
 
 
 # ---------------------------------------------------------------------------

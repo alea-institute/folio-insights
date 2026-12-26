@@ -441,3 +441,17 @@ async def test_zip_skips_and_names_what_extraction_cannot_read(
     assert resp.json()["skipped"] == ["photo.JPG", "inner.zip", "LICENSE"]
     files = (await client.get(f"/api/v1/corpora/{corpus_id}/files")).json()
     assert sorted(f["filename"] for f in files) == ["a/page.htm", "notes.md"]
+
+
+async def test_zip_leaves_out_clutter_with_a_readable_extension(
+    client: AsyncClient, configure_tmp_output: Path
+):
+    """The file list hides a dot file, so its units would come from a source nobody can see."""
+    corpus_id = await _create_corpus(client)
+    archive = _zip({name: b"x" for name in ("notes.md", ".notes.md", "a/._notes.md", "a/~$brief.docx")})
+    resp = await client.post(f"/api/v1/corpus/{corpus_id}/upload",
+                             files=[("files", ("m.zip", archive, "application/zip"))])
+    assert resp.status_code == 200
+    assert [f["filename"] for f in resp.json()["uploaded"]] == ["notes.md"]
+    assert resp.json()["skipped"] == []
+    assert _tree(configure_tmp_output, corpus_id) == {"notes.md": b"x"}
