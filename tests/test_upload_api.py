@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -185,11 +186,11 @@ async def test_list_files_after_upload(client: AsyncClient):
 
 
 async def test_upload_all_supported_formats(client: AsyncClient):
-    """Verify all 13 supported formats are accepted (no 400 error)."""
+    """Verify all 14 supported formats are accepted (no 400 error)."""
     corpus_id = await _create_corpus(client)
 
     extensions = [
-        ".md", ".txt", ".docx", ".pdf", ".html", ".rtf",
+        ".md", ".txt", ".docx", ".pdf", ".html", ".htm", ".rtf",
         ".eml", ".msg", ".xml", ".csv", ".xlsx", ".tsv", ".wpd",
     ]
 
@@ -204,6 +205,18 @@ async def test_upload_all_supported_formats(client: AsyncClient):
     )
     assert resp.status_code == 200
     assert resp.json()["count"] == len(extensions)
+
+
+def test_the_viewer_and_ingestion_know_the_same_formats() -> None:
+    """The viewer sends what upload accepts, and ingestion reads all of it."""
+    from api.routes.upload import _ALL_ACCEPTED, SUPPORTED_EXTENSIONS
+    from folio_insights.pipeline.stages import ingestion
+
+    viewer = Path(__file__).parents[1] / "viewer/src/lib/sources.ts"
+    [sent] = re.findall(r"'([.\w,]+)'\.split", viewer.read_text(encoding="utf-8"))
+    assert set(sent.split(",")) == _ALL_ACCEPTED
+    assert ingestion.SUPPORTED_EXTENSIONS - SUPPORTED_EXTENSIONS == {".doc"}
+    assert SUPPORTED_EXTENSIONS <= ingestion.SUPPORTED_EXTENSIONS
 
 
 async def test_zip_skips_macosx_entries(client: AsyncClient, configure_tmp_output: Path):
