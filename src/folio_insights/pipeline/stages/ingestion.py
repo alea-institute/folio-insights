@@ -117,13 +117,26 @@ def _parse_markdown_elements(raw_content: str) -> list[dict[str, Any]]:
             _flush_block()
             in_list = False
             level = len(heading_match.group(1))
-            heading_text = heading_match.group(2).strip()
+            # "## Title ##" is the closed form; the marks are no part of the title.
+            heading_text = re.sub(r"\s+#+$", "", heading_match.group(2).strip())
             elements.append({
                 "text": heading_text,
                 "element_type": "heading",
                 "section_path": [],
                 "page": None,
                 "level": level,
+            })
+            continue
+
+        # The other form: a line of text with a line of "=" (level 1) or "-" (level 2) under it.
+        # Under several lines, or none, such a line is a rule and not a heading.
+        if re.match(r"^(=+|-{2,})$", stripped) and len(current_block) == 1 and not in_list:
+            elements.append({
+                "text": current_block.pop(),
+                "element_type": "heading",
+                "section_path": [],
+                "page": None,
+                "level": 1 if stripped[0] == "=" else 2,
             })
             continue
 
