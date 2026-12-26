@@ -34,6 +34,7 @@ def _make_md_file(path: Path, content: str) -> Path:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("folio_enrich")
 async def test_ingest_directory(tmp_path: Path):
     """Create temp dir with 2 .md files and 1 .txt file, verify all ingested."""
     (tmp_path / "chapter1.md").write_text(
@@ -64,6 +65,7 @@ async def test_ingest_directory(tmp_path: Path):
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("folio_enrich")
 async def test_preserve_structure(tmp_path: Path):
     """Verify heading hierarchy is preserved through ingestion + structure parsing."""
     md_content = (
@@ -110,6 +112,7 @@ async def test_preserve_structure(tmp_path: Path):
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("folio_enrich")
 async def test_variable_length(tmp_path: Path):
     """Files of 50 chars and 50K chars both ingest without error."""
     # Short file
@@ -137,28 +140,21 @@ async def test_variable_length(tmp_path: Path):
 
 
 @pytest.mark.integration
-async def test_skip_processed(tmp_path: Path):
-    """Process a file, then re-run -- verify it is skipped on second run."""
+@pytest.mark.usefixtures("folio_enrich")
+async def test_ingest_one_file(tmp_path: Path):
     (tmp_path / "once.md").write_text("# Once\n\nProcess me once.\n", encoding="utf-8")
 
-    job1 = InsightsJob(corpus_name="test", source_dir=tmp_path)
-    stage = IngestionStage()
-    result1 = await stage.execute(job1)
-    assert len(result1.documents) == 1
+    result = await IngestionStage().execute(InsightsJob(corpus_name="test", source_dir=tmp_path))
+    assert len(result.documents) == 1
 
-    # Second run with a fresh job should still find the file,
-    # but the corpus_registry within the stage instance is ephemeral.
-    # This test verifies the registry logic itself.
-    registry = CorpusRegistry("test-skip")
+
+def test_skip_processed(tmp_path: Path):
+    """The registry asks for a file once: after ``mark_processed`` it is skipped."""
     file_path = tmp_path / "once.md"
-
-    # First check: needs processing
+    file_path.write_text("# Once\n\nProcess me once.\n", encoding="utf-8")
+    registry = CorpusRegistry("test-skip")
     assert registry.needs_processing(file_path) is True
-
-    # Mark as processed
     registry.mark_processed(file_path, "markdown")
-
-    # Second check: does NOT need processing
     assert registry.needs_processing(file_path) is False
 
 

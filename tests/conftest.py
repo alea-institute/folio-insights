@@ -187,3 +187,17 @@ def mock_folio_service() -> MagicMock:
     ]
     mock.get_all_labels.return_value = {"cross-examination": MagicMock()}
     return mock
+
+
+@pytest.fixture
+def folio_enrich() -> None:
+    """Skip where no folio-enrich checkout exists; a configured path that is wrong still fails."""
+    from folio_insights.config import get_settings
+    from folio_insights.services.bridge.folio_bridge import _get_enrich_path
+
+    try:
+        _get_enrich_path()
+    except FileNotFoundError:
+        if "folio_enrich_path" in get_settings().model_fields_set:
+            raise
+        pytest.skip("no folio-enrich checkout beside this one (set FOLIO_INSIGHTS_FOLIO_ENRICH_PATH)")
